@@ -74,6 +74,7 @@ button:disabled{opacity:.45;cursor:default}
 .thumbs li i{font-style:normal;color:var(--muted);width:1.4em;flex:none}
 .thumbs li em{font-style:normal;font-size:.72rem;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;flex:none}
 .thumbs li small{margin-left:auto;flex:none}
+.thumbs li small.late{color:var(--warn);font-weight:700}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
 .chips b{font-size:.8rem;color:var(--muted);margin-right:2px}

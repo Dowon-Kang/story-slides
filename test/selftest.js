@@ -179,6 +179,30 @@ export async function run(h) {
       $('#qaToNotes').click();
       check('예상 질문 → 마지막 장 대본', /\[예상 질문\][\s\S]*야간은/.test(h.state.deck.slides.at(-1).notes));
 
+      /* 11-2. 리허설: 가짜 시계로 장별 시간 기록 → 목록 표시 → AI로 반영 */
+      const realNow = Date.now; let fake = realNow(); Date.now = () => fake;
+      try {
+        $('#rehearse').click();
+        const pkey = k => window.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+        check('리허설: 타이머 표시', !!document.querySelector('.player') && !document.querySelector('.pl-hud').hidden);
+        fake += 15000; pkey('ArrowRight');           // 1장 15초
+        fake += 70000;                               // 2장 70초 (계획 45초)
+        pkey('r');
+        const rows = document.querySelectorAll('.pl-report tr').length;
+        check('R: 리허설 결과 표', rows === h.state.deck.slides.length + 1 && document.querySelector('.pl-report tr.late'), `${rows}`);
+        pkey('Escape'); pkey('Escape');
+        check('리허설 종료', !document.querySelector('.player'));
+      } finally { Date.now = realNow; }
+      const rhOk = await until(() => /15\/12s/.test($('#thumbs').textContent));
+      check('리허설 시간이 목록에 표시', rhOk && !!$('#thumbs small.late') && /리허설/.test($('#timeSum').textContent), $('#thumbs').textContent.slice(0, 80));
+      const rhChip = $('#deckChips [data-c="rh"]');
+      check('리허설 반영 버튼', !!rhChip);
+      window.fetch = mockApi(JSON.stringify(await (await fetch('demo.json')).json()));
+      rhChip?.click();
+      await until(() => captured?.body?.messages?.[0]?.content?.[0]?.text?.includes('실제 리허설'));
+      check('리허설 시간을 AI에 전달', /2장 계획 45 \/ 실제 70/.test(captured.body.messages[0].content[0].text));
+      await until(() => !$('#deckGo').disabled && !document.querySelector('#deckChips button:disabled'));
+
       /* 12. 길이 한도로 잘린 응답 → 받은 부분으로 덱 */
       const cutAt = Math.floor(demoText.length * 0.8);
       window.fetch = async (url, opt) => {

@@ -63,6 +63,10 @@ for (const t of tasks) {
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(out, Buffer.from(shot.result.data, 'base64'));
     console.log('shot', out);
+  } else if (t.startsWith('snap|')) { // 현재 페이지를 다시 불러오지 않고 촬영
+    const [, out, wait = '600'] = t.split('|'); await sleep(+wait);
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(out, Buffer.from(shot.result.data, 'base64')); console.log('snap', out);
   } else if (t.startsWith('eval:')) {
     console.log('eval', JSON.stringify(await evaluate(t.slice(5))));
   }

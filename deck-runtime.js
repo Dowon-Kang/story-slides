@@ -201,17 +201,21 @@ export function mountPlayer(root, deck, opt = {}) {
   const planned = deck.slides.reduce((a, s) => (a.push(a.at(-1) + (num(s.seconds) || 0)), a), [0]);
   let i = Math.min(n - 1, Math.max(0, opt.start ?? ((parseInt((location.hash || '').slice(1), 10) || 1) - 1)));
   let frags = [], fi = 0, buildOn = opt.build ?? true, t0 = Date.now(), pw = null;
+  const spent = new Array(n).fill(0); let enteredAt = Date.now(), shown = i;
+  const account = () => { const now = Date.now(); spent[shown] += (now - enteredAt) / 1000; enteredAt = now; };
   const box = document.createElement('div');
   box.className = 'player';
   box.innerHTML = `<div class="pl-stage"></div><div class="pl-bar"><i></i></div>
-  <div class="pl-hud" hidden></div><div class="pl-notes" hidden></div><div class="pl-grid" hidden></div>
-  <div class="pl-help">→ / 클릭 다음 · ← 이전 · O 전체 보기 · P 발표자 화면 · N 노트 · T 타이머 · B 단계별 등장 · F 전체화면${opt.onClose ? ' · Esc 닫기' : ''}</div>`;
+  <div class="pl-hud" hidden></div><div class="pl-notes" hidden></div><div class="pl-grid" hidden></div><div class="pl-report" hidden></div>
+  <div class="pl-help">→ / 클릭 다음 · ← 이전 · O 전체 보기 · P 발표자 화면 · N 노트 · T 타이머 · B 단계별 등장 · R 리허설 결과 · F 전체화면${opt.onClose ? ' · Esc 닫기' : ''}</div>`;
   root.append(box);
   const $ = s => box.querySelector(s), stage = $('.pl-stage');
+  const nameOf = s => s.title || (s.layout === 'title' ? deck.title : '') || s.quote || s.layout;
   const fit = el => { const sc = Math.min(stage.clientWidth / 1280, stage.clientHeight / 720); el.style.transform = `translate(-50%,-50%) scale(${sc})`; };
   const mmss = sec => `${Math.floor(Math.abs(sec) / 60)}:${String(Math.floor(Math.abs(sec) % 60)).padStart(2, '0')}`;
 
   function draw(dir = 1) {
+    account(); shown = i;
     stage.innerHTML = slideHTML(deck, deck.slides[i], i, n, { theme, asset });
     const el = stage.firstElementChild; fit(el); autofit(el);
     frags = play(el, buildOn && !!deck.slides[i].build && dir >= 0); fi = 0;
@@ -234,9 +238,9 @@ export function mountPlayer(root, deck, opt = {}) {
     d.getElementById('clock').textContent = mmss(sec);
     d.getElementById('pace').textContent = `이 장 계획 시작 ${mmss(planned[i])} · ${diff >= 0 ? '+' : '-'}${mmss(diff)} ${diff > 15 ? '(늦음)' : diff < -15 ? '(여유)' : ''}`;
     d.getElementById('pace').className = diff > 15 ? 'late' : '';
-    d.getElementById('cur').textContent = `${i + 1} / ${n} · ${s.title || ''}${frags.length ? ` · 등장 ${fi}/${frags.length}` : ''} · ${s.seconds || '?'}초`;
+    d.getElementById('cur').textContent = `${i + 1} / ${n} · ${nameOf(s)}${frags.length ? ` · 등장 ${fi}/${frags.length}` : ''} · ${s.seconds || '?'}초`;
     d.getElementById('notes').textContent = s.notes || '(대본 없음)';
-    d.getElementById('nxt').textContent = i < n - 1 ? `다음: ${deck.slides[i + 1].title || deck.slides[i + 1].layout}` : '마지막 장';
+    d.getElementById('nxt').textContent = i < n - 1 ? `다음: ${nameOf(deck.slides[i + 1])}` : '마지막 장';
   }
   function openPresenter() {
     pw = window.open('', 'ss-presenter', 'width=980,height=640');
@@ -257,13 +261,13 @@ export function mountPlayer(root, deck, opt = {}) {
   function alertBox(msg) { const h = $('.pl-help'); h.textContent = msg; h.classList.remove('fade'); void h.offsetWidth; h.classList.add('fade'); }
   function grid(show) {
     const g = $('.pl-grid'); g.hidden = !show; if (!show) return;
-    g.innerHTML = deck.slides.map((s, j) => `<button class="pl-thumb${j === i ? ' on' : ''}" data-j="${j}"><div class="pl-thumb-in">${slideHTML(deck, s, j, n, { theme, asset })}</div><span>${j + 1}. ${esc(s.title || s.layout)}</span></button>`).join('');
+    g.innerHTML = deck.slides.map((s, j) => `<button class="pl-thumb${j === i ? ' on' : ''}" data-j="${j}"><div class="pl-thumb-in">${slideHTML(deck, s, j, n, { theme, asset })}</div><span>${j + 1}. ${esc(nameOf(s))}</span></button>`).join('');
     g.querySelectorAll('.pl-thumb-in').forEach(c => { autofit(c.firstElementChild); c.firstElementChild.style.transform = `scale(${c.clientWidth / 1280})`; });
   }
   function onKey(e) {
     if (e.target?.closest?.('input,textarea,[contenteditable="true"]')) return;
     const k = e.key;
-    if (!$('.pl-grid').hidden && k !== 'o' && k !== 'O' && k !== 'Escape') return;
+    if ((!$('.pl-grid').hidden || !$('.pl-report').hidden) && !['o', 'O', 'r', 'R', 'Escape'].includes(k)) return;
     if (['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter'].includes(k)) next();
     else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) prev();
     else if (k === 'Home') go(0); else if (k === 'End') go(n - 1);
@@ -271,9 +275,10 @@ export function mountPlayer(root, deck, opt = {}) {
     else if (k === 'p' || k === 'P') openPresenter();
     else if (k === 'n' || k === 'N') $('.pl-notes').hidden = !$('.pl-notes').hidden;
     else if (k === 't' || k === 'T') { $('.pl-hud').hidden = !$('.pl-hud').hidden; hud(); }
+    else if (k === 'r' || k === 'R') report($('.pl-report').hidden);
     else if (k === 'b' || k === 'B') { buildOn = !buildOn; alertBox(buildOn ? '단계별 등장 켬' : '단계별 등장 끔'); draw(1); }
     else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen?.().catch(() => {}); }
-    else if (k === 'Escape') { if (!$('.pl-grid').hidden) grid(false); else if (opt.onClose) destroy(); else return; }
+    else if (k === 'Escape') { if (!$('.pl-report').hidden) report(false); else if (!$('.pl-grid').hidden) grid(false); else if (opt.onClose) destroy(); else return; }
     else if (/^\d$/.test(k)) go(+k - 1);
     else return;
     e.preventDefault();
@@ -286,14 +291,23 @@ export function mountPlayer(root, deck, opt = {}) {
   const onResize = () => { const el = stage.firstElementChild; if (el) fit(el); };
   addEventListener('keydown', onKey); addEventListener('resize', onResize);
   const timer = setInterval(() => { hud(); presenter(); }, 1000);
+  // 리허설 결과: 장별 계획 vs 실제
+  function timings() { account(); return spent.map(x => Math.round(x)); }
+  function report(show) {
+    const r = $('.pl-report'); r.hidden = !show; if (!show) return;
+    const sp = timings(), tot = sp.reduce((a, b) => a + b, 0);
+    r.innerHTML = `<h3>리허설 결과 <small>총 ${mmss(tot)} / 계획 ${mmss(planned[n])} · R 또는 Esc로 닫기</small></h3><table><tr><th>장</th><th>제목</th><th>계획</th><th>실제</th><th>차이</th></tr>${deck.slides.map((s, j) => { const pl = num(s.seconds) || 0, d = sp[j] - pl; return `<tr class="${d > Math.max(8, pl * 0.2) ? 'late' : ''}"><td>${j + 1}</td><td>${esc(nameOf(s))}</td><td>${pl}초</td><td>${sp[j]}초</td><td>${d > 0 ? '+' : ''}${d}초</td></tr>`; }).join('')}</table>`;
+  }
   function destroy() {
+    const sp = timings();
     removeEventListener('keydown', onKey); removeEventListener('resize', onResize); clearInterval(timer);
     if (pw && !pw.closed) pw.close();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    box.remove(); opt.onClose?.();
+    box.remove(); opt.onClose?.({ spent: sp });
   }
+  if (opt.rehearse) $('.pl-hud').hidden = false;
   setTimeout(() => $('.pl-help').classList.add('fade'), 50);
   draw(1);
   document.fonts?.ready.then(() => { const el = stage.firstElementChild; if (el) autofit(el); });
-  return { destroy, go, next, prev };
+  return { destroy, go, next, prev, timings };
 }

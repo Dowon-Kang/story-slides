@@ -9,7 +9,7 @@ const $$ = s => [...document.querySelectorAll(s)];
 const THEMES = { clean: 'Clean', midnight: 'Midnight', paper: 'Paper' };
 const LAYOUT_KO = { title: '표지', section: '구분', bullets: '목록', 'two-col': '비교', flow: '흐름도', metrics: '수치', chart: '차트', timeline: '일정', image: '그림', table: '표', quote: '인용', end: '마무리' };
 
-const state = { files: [], deck: null, cur: 0, theme: 'clean', type: 'auto', review: null, abort: null, undo: [], lastPreset: '' };
+const state = { files: [], deck: null, cur: 0, theme: 'clean', type: 'auto', review: null, abort: null, undo: [], lastPreset: '', rehearsal: null };
 const settings = {
   get key() { return sessionStorage.getItem('ss.key') || localStorage.getItem('ss.key') || ''; },
   get model() { return localStorage.getItem('ss.model') || 'claude-sonnet-5-5'; },
@@ -45,7 +45,7 @@ function undo() {
   $('#undo').disabled = !state.undo.length; save(); renderEditor(); toast('되돌렸어요');
 }
 function save() {
-  const v = { deck: state.deck, theme: state.theme, type: state.type, minutes: minutes(), req: $('#req').value, team: $('#team').value };
+  const v = { deck: state.deck, theme: state.theme, type: state.type, minutes: minutes(), req: $('#req').value, team: $('#team').value, rehearsal: state.rehearsal };
   try { localStorage.setItem('ss.v26', JSON.stringify(v)); }
   catch { try { localStorage.setItem('ss.v26', JSON.stringify({ ...v, deck: { ...state.deck, assets: {} } })); } catch {} }
 }
@@ -193,8 +193,10 @@ function renderEditor() {
 }
 function renderThumbs() {
   const d = state.deck, total = d.slides.reduce((a, s) => a + (+s.seconds || 0), 0);
-  $('#timeSum').textContent = `· ${d.slides.length}장 · ${Math.floor(total / 60)}분 ${total % 60}초 / 목표 ${minutes()}분`;
-  $('#thumbs').innerHTML = d.slides.map((s, i) => `<li class="${i === state.cur ? 'on' : ''}" data-i="${i}"><i>${i + 1}</i><em>${LAYOUT_KO[s.layout] || esc(s.layout)}</em><span>${esc(s.title || (s.layout === 'title' ? d.title : ''))}</span><small>${esc(s.seconds)}s</small></li>`).join('');
+  const rh = rehearsalFor(d);
+  $('#timeSum').textContent = `· ${d.slides.length}장 · ${Math.floor(total / 60)}분 ${total % 60}초 / 목표 ${minutes()}분${rh ? ` · 리허설 ${Math.floor(rh.total / 60)}분 ${rh.total % 60}초` : ''}`;
+  $('#thumbs').innerHTML = d.slides.map((s, i) => `<li class="${i === state.cur ? 'on' : ''}" data-i="${i}"><i>${i + 1}</i><em>${LAYOUT_KO[s.layout] || esc(s.layout)}</em><span>${esc(s.title || (s.layout === 'title' ? d.title : ''))}</span><small${rh && rh.spent[i] - s.seconds > Math.max(8, s.seconds * 0.2) ? ' class="late"' : ''}>${rh ? `${rh.spent[i]}/` : ''}${esc(s.seconds)}s</small></li>`).join('');
+  renderDeckChips();
 }
 function renderCurrent(animate = true) {
   const d = state.deck, s = d.slides[state.cur], wrap = $('#slideWrap');
@@ -322,12 +324,31 @@ function renderPreflight() {
   items.push([!noImg.length, noImg.length ? `그림이 비어 있는 장: ${noImg.join(', ')} → 다듬기에서 "그림 고르기"` : '그림 자리 모두 채움']);
   const noNotes = d.slides.flatMap((s, i) => (!String(s.notes || '').trim() ? [i + 1] : []));
   items.push([!noNotes.length, noNotes.length ? `대본 없는 장: ${noNotes.join(', ')}` : '모든 장에 대본 있음']);
+  const rh = rehearsalFor(d);
+  items.push([!!rh && Math.abs(rh.total - target) <= target * 0.12, rh ? `리허설 ${Math.floor(rh.total / 60)}분 ${rh.total % 60}초 (목표 ${minutes()}분)${Math.abs(rh.total - target) > target * 0.12 ? ' → 다듬기에서 "⏱ 리허설 시간 반영"' : ''}` : '리허설 기록 없음 → 🎙 리허설로 한 번 소리 내어 연습해 보세요']);
   $('#preflight').innerHTML = items.map(([ok, t]) => `<li class="${ok ? '' : 'miss'}">${esc(t)}</li>`).join('');
 }
-function present() {
+function present(rehearse = false) {
   document.documentElement.requestFullscreen?.().catch(() => {});
-  mountPlayer(document.body, deckOut(), { theme: state.theme, start: state.cur, hash: false, asset: assetFor, onClose: () => {} });
+  const sig = slideSig(state.deck);
+  mountPlayer(document.body, deckOut(), { theme: state.theme, start: rehearse ? 0 : state.cur, hash: false, asset: assetFor, rehearse, onClose: ({ spent } = {}) => {
+    const total = (spent || []).reduce((a, b) => a + b, 0);
+    if (!rehearse || total < 10) return;
+    state.rehearsal = { sig, spent, total };
+    const over = state.deck.slides.map((s, i) => [i + 1, spent[i] - s.seconds]).filter(([, d]) => d > 8).sort((a, b) => b[1] - a[1]);
+    save(); if (!$('#step3').hidden) renderThumbs(); if (!$('#step4').hidden) renderPreflight();
+    toast(`리허설 ${Math.floor(total / 60)}분 ${total % 60}초 (목표 ${minutes()}분)${over.length ? ' · 오래 걸린 장: ' + over.slice(0, 3).map(([i, d]) => `${i}장 +${d}초`).join(', ') : ''}`, 7000);
+  } });
 }
+// 리허설 기록은 같은 덱(장 제목 목록)일 때만 유효
+const slideSig = d => d.slides.map(s => s.title || s.layout).join('|');
+const rehearsalFor = d => (state.rehearsal && state.rehearsal.sig === slideSig(d) && state.rehearsal.spent.length === d.slides.length ? state.rehearsal : null);
+function renderDeckChips() {
+  const rh = state.deck && rehearsalFor(state.deck);
+  $('#deckChips').innerHTML = DECK_CHIPS().map(([l], i) => `<button class="chip" data-c="${i}">${l}</button>`).join('')
+    + (rh ? '<button class="chip" data-c="rh" style="border-color:var(--warn);color:var(--warn)">⏱ 리허설 시간 반영</button>' : '');
+}
+const rehearsalAsk = () => { const rh = rehearsalFor(state.deck); return `실제 리허설에서 장별로 걸린 시간(초)입니다: ${state.deck.slides.map((s, i) => `${i + 1}장 계획 ${s.seconds} / 실제 ${rh.spent[i]}`).join(', ')}. 총 ${rh.total}초, 목표는 ${minutes() * 60}초입니다. 실제로 오래 걸린 장은 대본(notes)과 화면 글자를 줄이고, 필요하면 장을 합쳐 목표 시간에 맞춰 주세요. seconds는 실제 말하는 속도를 반영해 다시 정해 주세요.`; };
 function renderPrint() {
   const d = state.deck, opt = { theme: state.theme, asset: assetFor }, fits = measureFits(d, opt);
   $('#print').innerHTML = d.slides.map((s, i) => slideHTML(d, s, i, d.slides.length, opt)).join('');
@@ -386,7 +407,8 @@ $$('[data-back]').forEach(b => b.addEventListener('click', () => show(b.dataset.
 $('#thumbs').addEventListener('click', e => { const li = e.target.closest('li'); if (li) { state.cur = +li.dataset.i; renderCurrent(); } });
 $('#theme2').addEventListener('change', e => { state.theme = e.target.value; save(); renderCurrent(); });
 $('#replay').addEventListener('click', () => play($('#slideWrap .slide')));
-$('#presentNow').addEventListener('click', present);
+$('#presentNow').addEventListener('click', () => present());
+$('#rehearse').addEventListener('click', () => present(true));
 $('#reviewBtn').addEventListener('click', e => review(e.currentTarget));
 $('#undo').addEventListener('click', undo);
 $('#slideWrap').addEventListener('focusin', e => { if (e.target.dataset.k) snapshot(); });
@@ -397,8 +419,7 @@ $('#slideWrap').addEventListener('input', e => {
 });
 $('#slideChips').innerHTML = SLIDE_CHIPS.map(([l], i) => `<button class="chip" data-c="${i}">${l}</button>`).join('');
 $('#slideChips').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) redoSlide(SLIDE_CHIPS[+b.dataset.c][1], b); });
-$('#deckChips').innerHTML = DECK_CHIPS().map(([l], i) => `<button class="chip" data-c="${i}">${l}</button>`).join('');
-$('#deckChips').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) reviseDeck(DECK_CHIPS()[+b.dataset.c][1], b); });
+$('#deckChips').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; reviseDeck(b.dataset.c === 'rh' ? rehearsalAsk() : DECK_CHIPS()[+b.dataset.c][1], b); });
 $('#deckGo').addEventListener('click', e => reviseDeck($('#deckAsk').value, e.currentTarget));
 $('#deckAsk').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) reviseDeck($('#deckAsk').value, $('#deckGo')); });
 $('#redo').addEventListener('click', () => redoSlide($('#redoText').value));
@@ -449,7 +470,8 @@ $('#reviewBox').addEventListener('click', e => {
 });
 $('#toExport').addEventListener('click', () => show('step4'));
 $('#exHtml').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', () => { syncAssets(); return exportHtml(deckOut(), state.theme); }));
-$('#exPresent').addEventListener('click', present);
+$('#exPresent').addEventListener('click', () => present());
+$('#exRehearse').addEventListener('click', () => present(true));
 $('#exPptx').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', async () => { await document.fonts?.ready; return exportPptx(deckOut(), state.theme, assetFor, measureFits(deckOut(), { theme: state.theme, asset: assetFor })); }));
 $('#exPdf').addEventListener('click', exportPdf);
 $('#exScript').addEventListener('click', () => exportScript(state.deck));
@@ -491,7 +513,7 @@ if (qs.has('demo')) {
     const v = JSON.parse(localStorage.getItem('ss.v26'));
     if (v?.deck?.slides?.length) {
       const b = document.createElement('button'); b.className = 'ghost'; b.textContent = `↩ 이어서 하기: ${v.deck.title || '지난 덱'}`;
-      b.onclick = () => { state.deck = v.deck; state.theme = v.theme || 'clean'; state.type = v.type || 'auto'; if (v.minutes) $('#minutes').value = v.minutes; if (v.req) $('#req').value = v.req; if (v.team) $('#team').value = v.team; state.cur = 0; show('step3'); };
+      b.onclick = () => { state.deck = v.deck; state.theme = v.theme || 'clean'; state.type = v.type || 'auto'; if (v.minutes) $('#minutes').value = v.minutes; if (v.req) $('#req').value = v.req; if (v.team) $('#team').value = v.team; state.rehearsal = v.rehearsal || null; state.cur = 0; show('step3'); };
       $('.actions').prepend(b);
     }
   } catch {}

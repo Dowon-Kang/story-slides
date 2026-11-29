@@ -104,3 +104,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:calc(24px * var(--fit,1)
 .pl-thumb-in{width:100%;aspect-ratio:16/9;overflow:hidden;position:relative;border-radius:8px}
 .pl-thumb-in .slide{transform:scale(.2);transform-origin:0 0;position:absolute;left:0;top:0}
 .pl-thumb span{display:block;padding:6px 4px}
+.pl-report{position:absolute;inset:6% 8%;background:#161616;box-shadow:0 10px 40px #000a;color:#eee;border-radius:14px;padding:20px 24px;overflow:auto;font-size:16px}
+.pl-report h3{margin:0 0 12px;font-size:20px}.pl-report small{color:#aaa;font-weight:400}
+.pl-report table{border-collapse:collapse;width:100%}.pl-report th,.pl-report td{text-align:left;padding:6px 8px;border-bottom:1px solid #333;font-variant-numeric:tabular-nums}
+.pl-report tr.late td{color:#ff8a65}
