@@ -15,61 +15,111 @@ const num = v => { const x = typeof v === 'number' ? v : parseFloat(String(v).re
 const fmtNum = v => { const a = Math.abs(v); return (a >= 100 ? Math.round(v) : a >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100).toLocaleString('en-US'); };
 
 /* ---------- 차트 (SVG, 값 직접 표시, 막대 높이·선 그리기 모션) ---------- */
+function niceTicks(lo, hi, count = 4) {
+  const span = hi - lo || Math.abs(hi) || 1, raw = span / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(x => x >= raw) || raw;
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999 && out.length < 12; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+// 글자 폭 추정: 한글·한자 1, 영문·숫자 0.6, 공백 0.35 (em 단위)
+const units = s => [...s].reduce((a, ch) => a + (/[ᄀ-ᇿ㄰-㆏가-힯一-鿿]/.test(ch) ? 1 : ch === ' ' ? 0.35 : 0.6), 0);
+function wrap2(s, max) {
+  if (units(s) <= max) return [s];
+  const mid = s.length / 2; let best = -1;
+  for (let i = 1; i < s.length - 1; i++) if (s[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+  return best > 0 ? [s.slice(0, best), s.slice(best + 1)] : [s.slice(0, Math.ceil(mid)), s.slice(Math.ceil(mid))];
+}
 export function chartSVG(c = {}, theme = 'clean') {
-  const labels = (c.labels || []).map(String);
-  const series = (c.series || []).filter(s => s && Array.isArray(s.values)).slice(0, 4);
+  const labels = (c.labels || []).map(x => String(x ?? ''));
+  const series = (c.series || []).filter(x => x && Array.isArray(x.values)).slice(0, 4);
   if (!labels.length || !series.length) return '<div class="ph">차트 데이터 없음</div>';
-  const colors = SERIES[theme] || SERIES.clean, unit = c.unit || '';
-  const W = 1120, H = series.length > 1 ? 380 : 410, L = 24, R = 24, T = 46, B = 58;
-  const pw = W - L - R, ph = H - T - B, n = labels.length;
-  const vals = series.flatMap(s => s.values.slice(0, n).map(num));
-  const hi = Number.isInteger(c.highlight) ? c.highlight : -1;
+  const colors = SERIES[theme] || SERIES.clean, unit = esc(c.unit || ''), n = labels.length;
+  const vals = series.flatMap(x => x.values.slice(0, n).map(num));
+  const hi = Number.isInteger(c.highlight) && c.highlight >= 0 && c.highlight < n ? c.highlight : -1;
+  const isLine = c.type === 'line', showAll = !isLine && n * series.length <= 12;
   const lab = v => `${fmtNum(v)}${unit}`;
-  const band = pw / n, maxLen = Math.max(...labels.map(s => s.length), 1);
-  const fs = Math.max(14, Math.min(22, (band * 0.92) / maxLen));
-  let marks = '', k = 0;
-  const catLabels = labels.map((s, j) => `<text x="${L + band * (j + .5)}" y="${H - B + 34}" text-anchor="middle" class="c-cat" style="font-size:${fs}px">${esc(s)}</text>`).join('');
-
-  if (c.type === 'line') {
-    let lo = Math.min(...vals), hiV = Math.max(...vals);
-    const padV = (hiV - lo) * 0.15 || Math.abs(hiV) * 0.1 || 1; lo -= padV; hiV += padV;
-    const y = v => T + ph - ((v - lo) / (hiV - lo)) * ph, x = j => L + band * (j + .5);
-    series.forEach((s, si) => {
-      const pts = s.values.slice(0, n).map((v, j) => [x(j), y(num(v))]);
+  const W = 1120, H = 380, R = 24, T = 44, L = showAll ? 24 : 76;
+  const pw = W - L - R, band = pw / n;
+  // 항목 이름: 길면 두 줄, 글자 크기는 칸 너비에 맞춤
+  const maxLen = Math.max(...labels.map(units), 1), oneLine = (band * 0.9) / maxLen >= 16;
+  const lines = labels.map(x => (oneLine ? [x] : wrap2(x, maxLen / 2)));
+  const perLine = Math.max(...lines.flat().map(units), 1);
+  const fs = Math.max(14, Math.min(24, (band * 0.92) / perLine)), nl = Math.max(...lines.map(l => l.length));
+  const B = 22 + nl * fs * 1.2, ph = H - T - B;
+  const cx = j => (L + band * (j + 0.5)).toFixed(1);
+  const catLabels = lines.map((ls, j) => `<text x="${cx(j)}" y="${(H - B + 14 + fs).toFixed(1)}" text-anchor="middle" class="c-cat" style="font-size:${fs.toFixed(1)}px">${ls.map((t, q) => `<tspan x="${cx(j)}" dy="${q ? '1.2em' : 0}">${esc(t)}</tspan>`).join('')}</text>`).join('');
+  let lo, top;
+  if (isLine) { lo = Math.min(...vals); top = Math.max(...vals); const pad = (top - lo) * 0.12 || Math.abs(top) * 0.1 || 1; lo -= pad; top += pad; }
+  else { lo = Math.min(0, ...vals); top = Math.max(0, ...vals); }
+  const ticks = showAll ? [] : niceTicks(lo, top);
+  if (ticks.length) { lo = Math.min(lo, ticks[0]); top = Math.max(top, ticks.at(-1)); }
+  const y = v => T + ph - ((v - lo) / ((top - lo) || 1)) * ph;
+  let marks = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="c-grid"/><text x="${L - 12}" y="${(y(t) + 6).toFixed(1)}" text-anchor="end" class="c-tick">${fmtNum(t)}${unit}</text>`).join('');
+  let k = 0;
+  if (isLine) {
+    const x = j => L + band * (j + 0.5);
+    series.forEach((se, si) => {
+      const pts = se.values.slice(0, n).map((v, j) => [x(j), y(num(v))]);
       let len = 0; pts.forEach((p, j) => { if (j) len += Math.hypot(p[0] - pts[j - 1][0], p[1] - pts[j - 1][1]); });
       const col = colors[si];
       marks += `<path class="line" d="M${pts.map(p => p.map(q => q.toFixed(1)).join(',')).join('L')}" fill="none" stroke="${col}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" style="--len:${Math.ceil(len) + 2}"/>`;
       pts.forEach((p, j) => {
-        const v = num(s.values[j]), show = j === pts.length - 1 || j === hi;
-        marks += `<g class="dot m" style="--i:${8 + j}"><circle cx="${p[0]}" cy="${p[1]}" r="8" fill="${col}" stroke="var(--s-bg)" stroke-width="3"><title>${esc(labels[j])} · ${esc(s.name || '')} ${lab(v)}</title></circle>`
-          + (show ? `<text x="${p[0]}" y="${p[1] - 20}" text-anchor="middle" class="c-val">${lab(v)}</text>` : '') + '</g>';
+        const v = num(se.values[j]), show = j === pts.length - 1 || j === hi;
+        marks += `<g class="dot m" style="--i:${8 + j}"><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8" fill="${col}" stroke="var(--s-bg)" stroke-width="3"><title>${esc(labels[j])} · ${esc(se.name || '')} ${lab(v)}</title></circle>`
+          + (show ? `<text x="${p[0].toFixed(1)}" y="${(p[1] - 20).toFixed(1)}" text-anchor="middle" class="c-val">${lab(v)}</text>` : '') + '</g>';
       });
     });
     marks = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="c-axis"/>` + marks;
   } else {
-    const max = Math.max(0, ...vals), min = Math.min(0, ...vals), span = (max - min) || 1;
-    const y = v => T + ph - ((v - min) / span) * ph, y0 = y(0);
-    const groupW = band * 0.72, bw = Math.min(60, groupW / series.length - 6);
-    const showAll = n * series.length <= 12;
-    labels.forEach((_, j) => series.forEach((s, si) => {
-      const v = num(s.values[j]), x = L + band * j + (band - (bw + 6) * series.length + 6) / 2 + si * (bw + 6);
-      const top = Math.min(y(v), y0), h = Math.max(2, Math.abs(y(v) - y0)), r = Math.min(8, h / 2, bw / 2), neg = v < 0;
+    const y0 = y(0), gap = series.length > 1 ? 4 : 0;
+    const bw = Math.max(6, Math.min(60, (band * 0.72) / series.length - gap));
+    labels.forEach((_, j) => series.forEach((se, si) => {
+      const v = num(se.values[j]), x = L + band * j + (band - (bw + gap) * series.length + gap) / 2 + si * (bw + gap);
+      const top0 = Math.min(y(v), y0), h = Math.max(2, Math.abs(y(v) - y0)), r = Math.min(8, h / 2, bw / 2), neg = v < 0;
       const col = series.length > 1 ? colors[si] : (hi < 0 || hi === j ? colors[0] : 'var(--s-mute-mark)');
       const d = neg
-        ? `M${x},${top}H${x + bw}V${top + h - r}Q${x + bw},${top + h} ${x + bw - r},${top + h}H${x + r}Q${x},${top + h} ${x},${top + h - r}Z`
-        : `M${x},${top + h}V${top + r}Q${x},${top} ${x + r},${top}H${x + bw - r}Q${x + bw},${top} ${x + bw},${top + r}V${top + h}Z`;
-      marks += `<path class="bar${neg ? ' neg' : ''}" d="${d}" fill="${col}" style="--i:${k++}"><title>${esc(labels[j])}${s.name ? ' · ' + esc(s.name) : ''} ${lab(v)}</title></path>`;
-      if (showAll || j === hi) marks += `<text class="c-val m" style="--i:${6 + k}" x="${x + bw / 2}" y="${neg ? top + h + 30 : top - 12}" text-anchor="middle">${lab(v)}</text>`;
+        ? `M${x},${top0}H${x + bw}V${top0 + h - r}Q${x + bw},${top0 + h} ${x + bw - r},${top0 + h}H${x + r}Q${x},${top0 + h} ${x},${top0 + h - r}Z`
+        : `M${x},${top0 + h}V${top0 + r}Q${x},${top0} ${x + r},${top0}H${x + bw - r}Q${x + bw},${top0} ${x + bw},${top0 + r}V${top0 + h}Z`;
+      marks += `<path class="bar${neg ? ' neg' : ''}" d="${d}" fill="${col}" style="--i:${k++}"><title>${esc(labels[j])}${se.name ? ' · ' + esc(se.name) : ''} ${lab(v)}</title></path>`;
+      if (showAll || j === hi) marks += `<text class="c-val m" style="--i:${6 + k}" x="${(x + bw / 2).toFixed(1)}" y="${(neg ? top0 + h + 30 : top0 - 12).toFixed(1)}" text-anchor="middle">${lab(v)}</text>`;
     }));
-    marks = `<line x1="${L}" x2="${W - R}" y1="${y0}" y2="${y0}" class="c-axis"/>` + marks;
+    marks += `<line x1="${L}" x2="${W - R}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" class="c-axis"/>`;
   }
-  const legend = series.length > 1 ? `<div class="c-legend">${series.map((s, si) => `<span><i style="background:${colors[si]}"></i>${esc(s.name || `계열 ${si + 1}`)}</span>`).join('')}</div>` : '';
-  return `${legend}<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title || '차트')}">${marks}${catLabels}</svg>`;
+  const legend = series.length > 1 ? `<div class="c-legend">${series.map((se, si) => `<span><i style="background:${colors[si]}"></i>${esc(se.name || `계열 ${si + 1}`)}</span>`).join('')}</div>` : '';
+  return `${legend}<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(c.caption || '차트')}">${marks}${catLabels}</svg>`;
+}
+
+/* ---------- 넘치면 글자 줄이기: 제목은 2줄(표지·인용 3줄)까지, 본문은 슬라이드 안에 ---------- */
+export function autofit(el) {
+  if (!el || !el.isConnected) return { fit: 1, tfit: 1 };
+  el.style.removeProperty('--fit'); el.style.removeProperty('--tfit');
+  let fit = 1, tfit = 1;
+  const head = el.querySelector('h2, h1, blockquote');
+  if (head) {
+    const max = head.tagName === 'H2' ? 2 : 3;
+    const lines = () => Math.round(head.offsetHeight / (parseFloat(getComputedStyle(head).lineHeight) || 1));
+    while (tfit > 0.7 && lines() > max) { tfit = +(tfit - 0.06).toFixed(2); el.style.setProperty('--tfit', tfit); }
+  }
+  const over = () => el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2
+    || [...el.querySelectorAll('.metric b, .node b')].some(b => b.scrollWidth > b.clientWidth + 1);
+  while (fit > 0.6 && over()) { fit = +(fit - 0.05).toFixed(2); el.style.setProperty('--fit', fit); }
+  return { fit, tfit };
+}
+// 화면 밖에서 슬라이드별 맞춤 비율을 잼 (PDF·PPTX용)
+export function measureFits(deck, opt = {}) {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-30000px;top:0;visibility:hidden;pointer-events:none';
+  document.body.append(host);
+  const n = deck.slides.length;
+  const out = deck.slides.map((s, i) => { host.innerHTML = slideHTML(deck, s, i, n, opt); return autofit(host.firstElementChild); });
+  host.remove();
+  return out;
 }
 
 /* ---------- 슬라이드 ---------- */
 export function slideHTML(deck, s, i, n, opt = {}) {
-  const E = !!opt.editable, theme = opt.theme || deck.theme || 'clean';
+  const E = !!opt.editable, theme = SERIES[opt.theme] ? opt.theme : SERIES[deck.theme] ? deck.theme : 'clean';
   let k = 0;
   const at = key => (E ? ` contenteditable="true" data-k="${key}"` : '');
   const ed = (key, v, tag = 'div', cls = '') => `<${tag} class="m ${cls}" style="--i:${k++}"${at(key)}>${esc(v)}</${tag}>`;
@@ -99,8 +149,8 @@ export function slideHTML(deck, s, i, n, opt = {}) {
     case 'timeline':
       body = `${head()}<div class="timeline" style="grid-template-columns:repeat(${Math.max(1, (s.timeline || []).length)},1fr)">${(s.timeline || []).map((x, j) => `<div class="tl m frag ${x.done ? '' : 'todo'}" style="--i:${k++ + 2}">${t(`timeline.${j}.when`, x.when, 'b')}${t(`timeline.${j}.what`, x.what, 'p')}</div>`).join('')}</div>`; break;
     case 'image': {
-      const src = opt.asset?.(s.image);
-      body = `${head()}<div class="imgbox${s.bullets?.length ? '' : ' solo'}"><div class="imgcell m" style="--i:${k++}">${src ? `<img src="${src}" alt="${esc(s.caption || s.title || '')}">` : `<div class="ph">이미지 자리${s.image ? '<br><small>' + esc(s.image) + '</small>' : ''}</div>`}${s.caption ? t('caption', s.caption, 'div', 'imgcap') : ''}</div>${s.bullets?.length ? `<div>${list('bullets', s.bullets)}</div>` : ''}</div>`; break;
+      const raw = opt.asset?.(s.image), src = /^(data:image\/|blob:)/.test(raw || '') ? raw : null; // 내부 그림만 (외부 주소로 새 나가지 않게)
+      body = `${head()}<div class="imgbox${s.bullets?.length ? '' : ' solo'}"><div class="imgcell m" style="--i:${k++}">${src ? `<img src="${esc(src)}" alt="${esc(s.caption || s.title || '')}">` : `<div class="ph">이미지 자리${s.image ? '<br><small>' + esc(s.image) + '</small>' : ''}</div>`}${s.caption ? t('caption', s.caption, 'div', 'imgcap') : ''}</div>${s.bullets?.length ? `<div>${list('bullets', s.bullets)}</div>` : ''}</div>`; break;
     }
     case 'table':
       body = `${head()}<table class="tbl m" style="--i:${k++}"><thead><tr>${(s.table?.head || []).map((h, j) => t(`table.head.${j}`, h, 'th')).join('')}</tr></thead><tbody>${(s.table?.rows || []).map((r, ri) => `<tr class="${s.table?.highlight === ri ? 'hl' : ''}">${r.map((c, ci) => t(`table.rows.${ri}.${ci}`, c, 'td')).join('')}</tr>`).join('')}</tbody></table>`; break;
@@ -146,7 +196,7 @@ export function reveal(f) {
 
 /* ---------- 발표 플레이어 ---------- */
 export function mountPlayer(root, deck, opt = {}) {
-  const theme = opt.theme || deck.theme || 'clean', n = deck.slides.length;
+  const theme = SERIES[opt.theme] ? opt.theme : SERIES[deck.theme] ? deck.theme : 'clean', n = deck.slides.length;
   const asset = p => (p && deck.assets?.[p]) || opt.asset?.(p) || null;
   const planned = deck.slides.reduce((a, s) => (a.push(a.at(-1) + (num(s.seconds) || 0)), a), [0]);
   let i = Math.min(n - 1, Math.max(0, opt.start ?? ((parseInt((location.hash || '').slice(1), 10) || 1) - 1)));
@@ -163,7 +213,7 @@ export function mountPlayer(root, deck, opt = {}) {
 
   function draw(dir = 1) {
     stage.innerHTML = slideHTML(deck, deck.slides[i], i, n, { theme, asset });
-    const el = stage.firstElementChild; fit(el);
+    const el = stage.firstElementChild; fit(el); autofit(el);
     frags = play(el, buildOn && !!deck.slides[i].build && dir >= 0); fi = 0;
     $('.pl-bar i').style.width = `${((i + 1) / n) * 100}%`;
     if (opt.hash !== false) try { history.replaceState(null, '', '#' + (i + 1)); } catch {}
@@ -208,7 +258,7 @@ export function mountPlayer(root, deck, opt = {}) {
   function grid(show) {
     const g = $('.pl-grid'); g.hidden = !show; if (!show) return;
     g.innerHTML = deck.slides.map((s, j) => `<button class="pl-thumb${j === i ? ' on' : ''}" data-j="${j}"><div class="pl-thumb-in">${slideHTML(deck, s, j, n, { theme, asset })}</div><span>${j + 1}. ${esc(s.title || s.layout)}</span></button>`).join('');
-    g.querySelectorAll('.pl-thumb-in').forEach(c => { c.firstElementChild.style.transform = `scale(${c.clientWidth / 1280})`; });
+    g.querySelectorAll('.pl-thumb-in').forEach(c => { autofit(c.firstElementChild); c.firstElementChild.style.transform = `scale(${c.clientWidth / 1280})`; });
   }
   function onKey(e) {
     if (e.target?.closest?.('input,textarea,[contenteditable="true"]')) return;
@@ -244,5 +294,6 @@ export function mountPlayer(root, deck, opt = {}) {
   }
   setTimeout(() => $('.pl-help').classList.add('fade'), 50);
   draw(1);
+  document.fonts?.ready.then(() => { const el = stage.firstElementChild; if (el) autofit(el); });
   return { destroy, go, next, prev };
 }

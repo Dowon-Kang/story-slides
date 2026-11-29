@@ -220,16 +220,32 @@ export async function callClaude({ key, model, system, content, maxTokens = 3200
   return text;
 }
 
+// 길이 한도·채팅 끊김으로 잘린 JSON: 마지막으로 완성된 값까지만 남기고 괄호를 닫음
+export function repairJson(s) {
+  const a = s.indexOf('{'); if (a < 0) return null;
+  const stack = []; let inStr = false, escp = false, safe = -1, safeStack = null;
+  for (let i = a; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) { if (escp) escp = false; else if (c === '\\') escp = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') { stack.pop(); if (!stack.length) return s.slice(a, i + 1); safe = i; safeStack = stack.slice(); }
+  }
+  if (safe < 0) return null;
+  return s.slice(a, safe + 1).replace(/,\s*$/, '') + safeStack.reverse().join('');
+}
 export function parseJson(text) {
+  parseJson.lastRepaired = false;
   const t = String(text).replace(/```(?:json)?/gi, '').trim();
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a < 0 || b < a) throw new Error('응답에서 JSON을 찾지 못했어요');
-  const body = t.slice(a, b + 1);
-  try { return JSON.parse(body); }
-  catch (e) {
-    try { return JSON.parse(body.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"')); }
-    catch { throw new Error('JSON 형식이 깨졌어요: ' + e.message); }
-  }
+  if (a < 0) throw new Error('응답에서 JSON을 찾지 못했어요');
+  const body = b > a ? t.slice(a, b + 1) : t.slice(a);
+  const tidy = x => x.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"');
+  try { return JSON.parse(body); } catch {}
+  try { return JSON.parse(tidy(body)); } catch {}
+  const fixed = repairJson(t.slice(a));
+  if (fixed) { try { const v = JSON.parse(tidy(fixed)); parseJson.lastRepaired = true; return v; } catch {} }
+  throw new Error('AI의 답이 JSON 형식이 아니에요. 답 전체를 복사했는지 확인해 주세요');
 }
 
 // 채팅(구독)용: 시스템+사용자 내용을 한 덩어리 텍스트로

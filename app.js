@@ -1,5 +1,5 @@
 // STORY → SLIDES v26: 자료(ZIP·문서) + 발표 유형 → AI 설계 → 다듬기(칩·리뷰) → 인터랙티브 HTML/PPTX
-import { slideHTML, play, mountPlayer, esc, LAYOUTS } from './deck-runtime.js';
+import { slideHTML, play, mountPlayer, esc, LAYOUTS, autofit, measureFits } from './deck-runtime.js';
 import { readInputs, readOne, KIND_ICON, shrinkImage } from './ingest.js';
 import * as AI from './ai.js';
 import { exportHtml, exportPptx, exportScript, download, fname } from './export.js';
@@ -84,7 +84,7 @@ function preview(i) {
   const f = state.files[i]; if (!f) return;
   $('#pvTitle').textContent = `${KIND_ICON[f.kind]} ${f.path}`;
   const pre = $('#pvBody');
-  if (f.kind === 'image') pre.innerHTML = `<img src="${f.dataUrl}" style="max-width:100%">`;
+  if (f.kind === 'image') pre.innerHTML = `<img src="${esc(f.dataUrl)}" style="max-width:100%">`;
   else pre.textContent = f.err ? `⚠ ${f.err}` : `${(f.text || '').length.toLocaleString()}자 읽음\n\n${(f.text || '').slice(0, 6000)}${(f.text || '').length > 6000 ? '\n…' : ''}`;
   $('#preview').showModal();
 }
@@ -121,6 +121,10 @@ function relay(title, text, images, tip) {
     const cancelErr = () => Object.assign(new Error('취소했어요'), { name: 'AbortError' });
     const finish = ok => { d.onclose = null; d.close(); ok ? resolve($('#relayPaste').value) : reject(cancelErr()); };
     $('#relayOk').onclick = () => { if (!$('#relayPaste').value.trim()) { toast('AI의 답을 붙여 넣어 주세요'); return; } finish(true); };
+    $('#relayClip').onclick = async () => {
+      try { const t = await navigator.clipboard.readText(); if (!/[{]/.test(t)) { toast('클립보드에 AI의 답(JSON)이 없어요. 채팅에서 답을 복사해 주세요'); return; } $('#relayPaste').value = t; finish(true); }
+      catch { toast('클립보드 읽기가 막혔어요. 아래 칸에 직접 붙여 넣어 주세요'); }
+    };
     $('#relayCancel').onclick = () => finish(false);
     d.onclose = () => reject(cancelErr());
     d.showModal();
@@ -158,12 +162,21 @@ async function generate() {
       },
     });
     state.deck = normalize(AI.parseJson(text));
+    if (AI.parseJson.lastRepaired) { state.deck.gaps.unshift('AI 답이 중간에 끊겨 마지막 부분이 빠졌을 수 있어요. 덱 전체에 "빠진 장을 이어서 채워 주세요"라고 요청하세요'); }
     if (state.type === 'auto' && AI.TYPES[state.deck.type]) state.type = state.deck.type;
     state.cur = 0; state.review = null; state.undo = [];
     syncAssets(); save(); show('step3');
     toast(`${state.deck.slides.length}장 완성. 왼쪽 체크리스트와 "채워야 할 것"부터 확인하세요`, 5000);
   } catch (e) {
     if (e.name === 'AbortError') { show('step1'); return; }
+    if (e.partial) { // 길이 한도로 잘렸어도 앞부분으로 덱을 살림
+      try {
+        state.deck = normalize(AI.parseJson(e.partial));
+        state.deck.gaps.unshift('AI 답이 길이 한도에서 끊겨 뒤쪽 장이 빠졌을 수 있어요. 덱 전체에 "빠진 장을 이어서 채워 주세요"라고 요청하세요');
+        state.cur = 0; state.review = null; state.undo = []; syncAssets(); save(); show('step3');
+        toast('답이 길어 끊겼지만 받은 부분으로 덱을 만들었어요', 6000); return;
+      } catch {}
+    }
     if (!api) { toast('실패: ' + e.message, 6000); return; }
     $('.spinner').hidden = true; $('#progTitle').textContent = '실패했어요'; log('⚠ ' + e.message); $('#retry').hidden = false;
   }
@@ -173,7 +186,7 @@ async function generate() {
 function renderEditor() {
   const d = state.deck; if (!d) return show('step1');
   $('#theme2').innerHTML = Object.entries(THEMES).map(([k, v]) => `<option value="${k}" ${k === state.theme ? 'selected' : ''}>디자인: ${v}</option>`).join('');
-  $('#reqCheck').innerHTML = d.requirements.map(r => `<li class="${r.covered === false ? 'miss' : ''}">${esc(r.item)} <small>${r.slides?.length ? '→ ' + r.slides.join(', ') + '장' : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></li>`).join('') || '<li>요구사항 없음 (유형 구성 기준)</li>';
+  $('#reqCheck').innerHTML = d.requirements.map(r => `<li class="${r.covered === false ? 'miss' : ''}">${esc(r.item)} <small>${r.slides?.length ? '→ ' + esc(r.slides.join(', ')) + '장' : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></li>`).join('') || '<li>요구사항 없음 (유형 구성 기준)</li>';
   $('#gaps').innerHTML = d.gaps.length ? `<div class="gap"><b>채워야 할 것</b><br>${d.gaps.map(esc).join('<br>')}</div>` : '';
   $('#undo').disabled = !state.undo.length;
   renderThumbs(); renderReview(); renderCurrent();
@@ -181,12 +194,12 @@ function renderEditor() {
 function renderThumbs() {
   const d = state.deck, total = d.slides.reduce((a, s) => a + (+s.seconds || 0), 0);
   $('#timeSum').textContent = `· ${d.slides.length}장 · ${Math.floor(total / 60)}분 ${total % 60}초 / 목표 ${minutes()}분`;
-  $('#thumbs').innerHTML = d.slides.map((s, i) => `<li class="${i === state.cur ? 'on' : ''}" data-i="${i}"><i>${i + 1}</i><em>${LAYOUT_KO[s.layout] || s.layout}</em><span>${esc(s.title || (s.layout === 'title' ? d.title : ''))}</span><small>${s.seconds}s</small></li>`).join('');
+  $('#thumbs').innerHTML = d.slides.map((s, i) => `<li class="${i === state.cur ? 'on' : ''}" data-i="${i}"><i>${i + 1}</i><em>${LAYOUT_KO[s.layout] || esc(s.layout)}</em><span>${esc(s.title || (s.layout === 'title' ? d.title : ''))}</span><small>${esc(s.seconds)}s</small></li>`).join('');
 }
 function renderCurrent(animate = true) {
   const d = state.deck, s = d.slides[state.cur], wrap = $('#slideWrap');
   wrap.innerHTML = slideHTML(d, s, state.cur, d.slides.length, { theme: state.theme, editable: true, asset: assetFor });
-  const el = wrap.firstElementChild; fit(wrap);
+  const el = wrap.firstElementChild; fit(wrap); autofit(el);
   if (animate) play(el);
   $('#edTitle').textContent = `${state.cur + 1}장 · ${LAYOUT_KO[s.layout] || s.layout}${s.sources?.length ? ' · 근거: ' + s.sources.join(', ') : ''}`;
   $('#notes').value = s.notes || ''; $('#seconds').value = s.seconds || 40; $('#build').checked = !!s.build;
@@ -272,7 +285,7 @@ function renderReview() {
 function openPicker() {
   const imgs = state.files.filter(f => f.kind === 'image');
   Object.keys(state.deck.assets || {}).forEach(p => { if (!imgs.some(f => f.path === p)) imgs.push({ path: p, dataUrl: state.deck.assets[p] }); });
-  $('#pickGrid').innerHTML = imgs.length ? imgs.map(f => `<button type="button" data-p="${esc(f.path)}"><img src="${f.dataUrl}" alt=""><span title="${esc(f.path)}">${esc(f.path.split('/').pop())}</span></button>`).join('') : '<p class="fine">자료에 그림이 없어요. 새 그림을 올려 주세요.</p>';
+  $('#pickGrid').innerHTML = imgs.length ? imgs.map(f => `<button type="button" data-p="${esc(f.path)}"><img src="${esc(f.dataUrl)}" alt=""><span title="${esc(f.path)}">${esc(f.path.split('/').pop())}</span></button>`).join('') : '<p class="fine">자료에 그림이 없어요. 새 그림을 올려 주세요.</p>';
   $('#picker').showModal();
 }
 function setImage(path) {
@@ -315,13 +328,14 @@ function present() {
   document.documentElement.requestFullscreen?.().catch(() => {});
   mountPlayer(document.body, deckOut(), { theme: state.theme, start: state.cur, hash: false, asset: assetFor, onClose: () => {} });
 }
-function exportPdf() {
-  const d = state.deck;
-  $('#print').innerHTML = d.slides.map((s, i) => slideHTML(d, s, i, d.slides.length, { theme: state.theme, asset: assetFor })).join('');
-  setTimeout(() => window.print(), 400);
+function renderPrint() {
+  const d = state.deck, opt = { theme: state.theme, asset: assetFor }, fits = measureFits(d, opt);
+  $('#print').innerHTML = d.slides.map((s, i) => slideHTML(d, s, i, d.slides.length, opt)).join('');
+  [...$('#print').children].forEach((el, i) => { el.style.setProperty('--fit', fits[i].fit); el.style.setProperty('--tfit', fits[i].tfit); });
 }
-async function loadDemo() {
-  state.deck = normalize(await (await fetch('demo.json')).json());
+function exportPdf() { renderPrint(); setTimeout(() => window.print(), 400); }
+async function loadDemo(url = 'demo.json') {
+  state.deck = normalize(await (await fetch(url)).json());
   state.type = state.deck.type || 'capstone_mid'; state.cur = 0; state.review = null; state.undo = [];
   show('step3');
 }
@@ -330,6 +344,7 @@ function syncMode() { $$('input[name=mode]').forEach(r => (r.checked = r.value =
 
 /* ---------- 이벤트 ---------- */
 renderTypes(); syncMode();
+document.fonts?.ready.then(() => { if (state.deck && !$('#step3').hidden) renderCurrent(false); });
 $('#types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) pickType(b.dataset.t); });
 $('#req').addEventListener('input', () => { const m = $('#req').value.match(/(\d+)\s*분\s*(발표|이내|내외|간)?/); if (m && +m[1] <= 90) $('#minutes').value = m[1]; });
 const drop = $('#drop');
@@ -357,7 +372,7 @@ $$('input[name=mode]').forEach(r => r.addEventListener('change', () => { setting
 $('#go').addEventListener('click', generate);
 $('#retry').addEventListener('click', generate);
 $('#cancel').addEventListener('click', () => { state.abort?.abort(); show('step1'); });
-$('#demo').addEventListener('click', loadDemo);
+$('#demo').addEventListener('click', () => loadDemo());
 $('#openProject').addEventListener('click', () => $('#projectInput').click());
 $('#projectInput').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -435,7 +450,7 @@ $('#reviewBox').addEventListener('click', e => {
 $('#toExport').addEventListener('click', () => show('step4'));
 $('#exHtml').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', () => { syncAssets(); return exportHtml(deckOut(), state.theme); }));
 $('#exPresent').addEventListener('click', present);
-$('#exPptx').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', () => exportPptx(deckOut(), state.theme, assetFor)));
+$('#exPptx').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', async () => { await document.fonts?.ready; return exportPptx(deckOut(), state.theme, assetFor, measureFits(deckOut(), { theme: state.theme, asset: assetFor })); }));
 $('#exPdf').addEventListener('click', exportPdf);
 $('#exScript').addEventListener('click', () => exportScript(state.deck));
 $('#exJson').addEventListener('click', () => { syncAssets(); download(fname(state.deck, 'json'), new Blob([JSON.stringify({ deck: state.deck, theme: state.theme, type: state.type, minutes: minutes() }, null, 1)], { type: 'application/json' })); });
@@ -461,15 +476,16 @@ const qs = new URLSearchParams(location.search);
 if (qs.has('debug')) addEventListener('error', e => (document.body.dataset.err = (document.body.dataset.err || '') + e.message + '|'));
 if (qs.has('demo')) {
   if (qs.get('theme')) state.theme = qs.get('theme');
-  loadDemo().then(() => {
+  const deckUrl = /^[\w\-/]+\.json$/.test(qs.get('deck') || '') ? qs.get('deck') : 'demo.json'; // 같은 사이트의 JSON만
+  loadDemo(deckUrl).then(() => {
     const v = qs.get('demo');
     if (v === 'export') show('step4');
-    else if (v === 'print') { $('#print').innerHTML = state.deck.slides.map((s, i) => slideHTML(state.deck, s, i, state.deck.slides.length, { theme: state.theme, asset: assetFor })).join(''); document.body.classList.add('printview'); }
+    else if (v === 'print') { renderPrint(); document.body.classList.add('printview'); }
     else if (v === 'present') mountPlayer(document.body, deckOut(), { theme: state.theme, start: +(qs.get('at') || 0), hash: false, asset: assetFor });
     else if (/^\d+$/.test(v)) { state.cur = +v; renderCurrent(); }
   });
 } else if (qs.has('selftest')) {
-  import('./test/selftest.js').then(m => m.run({ state, readInputs, AI, normalize, deckOut, assetFor }));
+  import('./test/selftest.js').then(m => m.run({ state, readInputs, AI, normalize, deckOut, assetFor, show }));
 } else {
   try {
     const v = JSON.parse(localStorage.getItem('ss.v26'));

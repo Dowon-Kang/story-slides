@@ -1,6 +1,6 @@
 // ?selftest: 브라우저에서 읽기·프롬프트·렌더·플레이어·HTML/PPTX 내보내기를 확인하고
 // 결과를 document.body.dataset.selftest 에 JSON으로 남김 (fail 목록이 비어야 통과)
-import { slideHTML, mountPlayer, play } from '../deck-runtime.js';
+import { slideHTML, mountPlayer, play, autofit, measureFits } from '../deck-runtime.js';
 import { buildHtml, buildPptx } from '../export.js';
 
 export async function run(h) {
@@ -178,7 +178,61 @@ export async function run(h) {
       check('심사위원 리뷰 표시', ok4 && !!$('#reviewBox [data-fix="0"]') && /야간은/.test($('#reviewBox').textContent));
       $('#qaToNotes').click();
       check('예상 질문 → 마지막 장 대본', /\[예상 질문\][\s\S]*야간은/.test(h.state.deck.slides.at(-1).notes));
+
+      /* 12. 길이 한도로 잘린 응답 → 받은 부분으로 덱 */
+      const cutAt = Math.floor(demoText.length * 0.8);
+      window.fetch = async (url, opt) => {
+        if (!String(url).includes('api.anthropic.com')) return realFetch(url, opt);
+        mockMode = 'cut'; const r = new Response(sse(demoText.slice(0, cutAt)), { status: 200 }); return r;
+      };
+      toStep1(); $('#go').click();
+      const ok5 = await until(() => !$('#step3').hidden && h.state.deck.gaps[0]?.includes('끊겨'));
+      check('잘린 응답 → 앞부분으로 덱 + 안내', ok5 && h.state.deck.slides.length >= 5 && h.state.deck.slides.length < 8, `${h.state.deck?.slides?.length}`);
+      mockMode = 'ok';
     } finally { window.fetch = realFetch; }
+
+    /* 13. 잘린 JSON 복구 */
+    const full = JSON.stringify(await (await fetch('demo.json')).json());
+    const cut = h.AI.parseJson('여기 있어요:\n```json\n' + full.slice(0, Math.floor(full.length * 0.6)));
+    check('잘린 JSON 복구', h.AI.parseJson.lastRepaired === true && Array.isArray(cut.slides) && cut.slides.length >= 3 && cut.title);
+    h.AI.parseJson(full);
+    check('정상 JSON은 복구 표시 없음', h.AI.parseJson.lastRepaired === false);
+    let bad = null; try { h.AI.parseJson('죄송하지만 만들 수 없어요'); } catch (e) { bad = e; }
+    check('JSON 없는 답 안내', !!bad && /JSON/.test(bad.message));
+
+    /* 14. 넘치는 덱: 자동 맞춤 후 모든 장이 슬라이드 안에 들어감 */
+    const stress = h.normalize(await (await fetch('test/stress.json')).json());
+    const fits = measureFits(stress, { theme: 'clean' });
+    const host2 = document.createElement('div'); host2.style.cssText = 'position:fixed;left:-30000px;top:0'; document.body.append(host2);
+    const overflowing = stress.slides.flatMap((s, i) => {
+      host2.innerHTML = slideHTML(stress, s, i, stress.slides.length, { theme: 'clean' });
+      const el = host2.firstElementChild; autofit(el);
+      const bad = el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2 || [...el.querySelectorAll('.metric b')].some(b => b.scrollWidth > b.clientWidth + 1);
+      return bad ? [i + 1] : [];
+    });
+    host2.remove();
+    check('넘치는 덱 자동 맞춤', !overflowing.length, `넘침: ${overflowing.join(',')}`);
+    check('맞춤 비율 계산', fits.length === stress.slides.length && fits.some(f => f.fit < 1) && fits.every(f => f.fit >= 0.6));
+    const chartMany = slideHTML(stress, stress.slides[5], 5, 11, {});
+    check('막대 많은 차트는 눈금 표시', chartMany.includes('class="c-tick"') && chartMany.includes('<tspan'));
+    const pptFit = await buildPptx(stress, 'clean', () => null, fits);
+    check('PPTX 맞춤 비율 적용', (await pptFit.write({ outputType: 'blob' })).size > 1000);
+
+    /* 15. 악성 문자열이 HTML로 실행되지 않음 (AI 응답·남의 프로젝트 파일 대비) */
+    const X = '<img src=x onerror="window.__xss=1">';
+    const evil = h.normalize({ title: X, theme: '"><img src=x onerror="window.__xss=1">', requirements: [{ item: X, slides: [X], covered: false, note: X }], gaps: [X],
+      assets: { 'a.png': '" onerror="window.__xss=1' },
+      slides: [{ layout: 'image', title: X, image: 'a.png', bullets: [X], seconds: X, notes: X },
+        { layout: 'chart', title: X, chart: { labels: [X], series: [{ name: X, values: [1] }], unit: X, caption: X } },
+        { layout: 'table', title: X, table: { head: [X], rows: [[X]] } }, { layout: X, title: X }] });
+    const box2 = document.createElement('div'); document.body.append(box2);
+    box2.innerHTML = evil.slides.map((s, i) => slideHTML(evil, s, i, 4, { asset: p => evil.assets[p] })).join('');
+    h.state.deck = evil; h.state.cur = 0; h.show('step3'); // 편집기 전체(체크리스트·목록·현재 장)도 그려 봄
+    h.state.cur = 3; document.querySelector('#thumbs li[data-i="3"]')?.click();
+    const before = document.querySelectorAll('[onerror]').length;
+    box2.remove();
+    await new Promise(r => setTimeout(r, 300));
+    check('악성 문자열 차단', before === 0 && !window.__xss, `onerror 요소 ${before}`);
   } catch (e) { res.fail.push('예외: ' + (e.stack || e)); }
   document.body.dataset.selftest = JSON.stringify(res);
 }

@@ -192,12 +192,12 @@
   <h2 id="relayTitle">내 AI 채팅으로 하기</h2>
   <ol class="howto">
     <li><b>복사</b>해서 Claude·ChatGPT·Gemini 채팅에 붙여 넣으세요. 길면 <b>파일로 받기</b> 후 첨부하세요. <span id="relayImages"></span></li>
-    <li>AI가 준 답(JSON)을 <b>통째로</b> 아래에 붙여 넣고 <b>불러오기</b>.</li>
+    <li>AI의 답을 채팅에서 <b>복사</b>한 뒤 <b>📋 복사한 답 바로 불러오기</b>. (또는 아래 칸에 붙여 넣기)</li>
   </ol>
   <div class="row"><button id="relayCopy" class="primary">📋 복사</button><button id="relayFile" class="ghost">⬇ 파일로 받기 (.md)</button><span id="relaySize" class="fine"></span></div>
   <p class="fine" id="relayTip">같은 대화에서 이어서 요청하면 자료를 다시 줄 필요가 없어요.</p>
   <textarea id="relayPaste" rows="9" placeholder="AI의 답을 여기에 붙여넣기"></textarea>
-  <div class="row"><button id="relayOk" class="primary">불러오기</button><button id="relayCancel" class="ghost">취소</button></div>
+  <div class="row"><button id="relayClip" class="primary">📋 복사한 답 바로 불러오기</button><button id="relayOk" class="ghost">붙여 넣은 답 불러오기</button><button id="relayCancel" class="ghost">취소</button></div>
 </dialog>
 
 <dialog id="preview"><h2 id="pvTitle"></h2><pre id="pvBody"></pre><div class="row"><button class="ghost" onclick="this.closest('dialog').close()">닫기</button></div></dialog>
