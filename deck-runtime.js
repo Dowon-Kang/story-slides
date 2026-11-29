@@ -5,10 +5,10 @@
 // 차트 색: 1번은 테마 강조색, 나머지는 검증된 범주형 순서 (dataviz validate_palette 통과)
 export const SERIES = {
   clean: ['#3b5bfd', '#f47230', '#00b894', '#f2a600'],
-  midnight: ['#4f86f0', '#e76624', '#00a888', '#d28e05'],
+  midnight: ['#4f86f0', '#e76624', '#00a888', '#d28e05'], // 1번은 테마 강조색과 같음
   paper: ['#b4532a', '#257de0', '#00b894', '#f2a600'],
 };
-export const LAYOUTS = ['title', 'section', 'bullets', 'two-col', 'flow', 'metrics', 'chart', 'timeline', 'image', 'table', 'quote', 'end'];
+export const LAYOUTS = ['title', 'agenda', 'summary', 'section', 'bullets', 'two-col', 'flow', 'metrics', 'chart', 'timeline', 'image', 'table', 'quote', 'end'];
 
 export function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 const num = v => { const x = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, '')); return Number.isFinite(x) ? x : 0; };
@@ -30,11 +30,11 @@ function wrap2(s, max) {
   for (let i = 1; i < s.length - 1; i++) if (s[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
   return best > 0 ? [s.slice(0, best), s.slice(best + 1)] : [s.slice(0, Math.ceil(mid)), s.slice(Math.ceil(mid))];
 }
-export function chartSVG(c = {}, theme = 'clean') {
+export function chartSVG(c = {}, theme = 'clean', accent = null) {
   const labels = (c.labels || []).map(x => String(x ?? ''));
   const series = (c.series || []).filter(x => x && Array.isArray(x.values)).slice(0, 4);
   if (!labels.length || !series.length) return '<div class="ph">차트 데이터 없음</div>';
-  const colors = SERIES[theme] || SERIES.clean, unit = esc(c.unit || ''), n = labels.length;
+  const base = SERIES[theme] || SERIES.clean, colors = accent ? [accent, ...base.slice(1)] : base, unit = esc(c.unit || ''), n = labels.length;
   const vals = series.flatMap(x => x.values.slice(0, n).map(num));
   const hi = Number.isInteger(c.highlight) && c.highlight >= 0 && c.highlight < n ? c.highlight : -1;
   const isLine = c.type === 'line', showAll = !isLine && n * series.length <= 12;
@@ -73,7 +73,7 @@ export function chartSVG(c = {}, theme = 'clean') {
     marks = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="c-axis"/>` + marks;
   } else {
     const y0 = y(0), gap = series.length > 1 ? 4 : 0;
-    const bw = Math.max(6, Math.min(60, (band * 0.72) / series.length - gap));
+    const bw = Math.max(6, Math.min(series.length > 1 ? 72 : 140, (band * (series.length > 1 ? 0.72 : 0.5)) / series.length - gap));
     labels.forEach((_, j) => series.forEach((se, si) => {
       const v = num(se.values[j]), x = L + band * j + (band - (bw + gap) * series.length + gap) / 2 + si * (bw + gap);
       const top0 = Math.min(y(v), y0), h = Math.max(2, Math.abs(y(v) - y0)), r = Math.min(8, h / 2, bw / 2), neg = v < 0;
@@ -103,8 +103,10 @@ export function autofit(el) {
   }
   const over = () => el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2
     || [...el.querySelectorAll('.metric b, .node b')].some(b => b.scrollWidth > b.clientWidth + 1);
-  while (fit > 0.6 && over()) { fit = +(fit - 0.05).toFixed(2); el.style.setProperty('--fit', fit); }
-  return { fit, tfit };
+  while (fit > 0.75 && over()) { fit = +(fit - 0.05).toFixed(2); el.style.setProperty('--fit', fit); }
+  const overflow = over();
+  el.classList.toggle('overflow', overflow);
+  return { fit, tfit, overflow };
 }
 // 화면 밖에서 슬라이드별 맞춤 비율을 잼 (PDF·PPTX용)
 export function measureFits(deck, opt = {}) {
@@ -117,48 +119,101 @@ export function measureFits(deck, opt = {}) {
   return out;
 }
 
+/* ---------- 색: 브랜드 강조색을 테마 배경에 맞게 보정 ---------- */
+export const THEME_BASE = {
+  clean: { bg: '#ffffff', fg: '#15181e', accent: '#3b5bfd' },
+  midnight: { bg: '#0f1420', fg: '#eef1f7', accent: '#4f86f0' },
+  paper: { bg: '#faf6ee', fg: '#2a2420', accent: '#b4532a' },
+};
+const hex2rgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim()); if (!m) return null; const v = parseInt(m[1], 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
+const rgb2hex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; const [r, g, b] = c.map(f); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export const contrast = (a, b) => { const x = lum(hex2rgb(a)), y = lum(hex2rgb(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const mix = (a, b, t) => { const A = hex2rgb(a), B = hex2rgb(b); return rgb2hex(A.map((v, i) => v * (1 - t) + B[i] * t)); };
+// 강조색은 제목 위 작은 글자(kicker)에도 쓰이므로 배경 대비 3.2:1 이상이 될 때까지 글자색 쪽으로 당김
+export function brandColors(theme, accent) {
+  const T = THEME_BASE[theme] || THEME_BASE.clean;
+  let a = hex2rgb(accent) ? String(accent).trim().toLowerCase() : T.accent;
+  for (let k = 0; k < 20 && contrast(a, T.bg) < 3.2; k++) a = mix(a, T.fg, 0.12);
+  return { accent: a, soft: mix(a, T.bg, 0.9), line: mix(a, T.bg, 0.72), bg: T.bg, fg: T.fg };
+}
+export function sectionsOf(deck) {
+  const out = [];
+  deck.slides.forEach(s => { if (['title', 'agenda', 'summary', 'end'].includes(s.layout)) return; const k = String(s.kicker || '').trim(); if (k && !out.includes(k)) out.push(k); });
+  return out;
+}
+export const today = () => { const d = new Date(); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
+const NUMERIC = /^[-+~±]?[\d.,]+\s*(%|%p|배|건|개|명|원|만|억|초|분|ms|s|fps|px|x|점|위|kg|g|m|cm|mm|km|lux|°C)?(\s*\/\s*\S+)?$/i;
+
 /* ---------- 슬라이드 ---------- */
 export function slideHTML(deck, s, i, n, opt = {}) {
   const E = !!opt.editable, theme = SERIES[opt.theme] ? opt.theme : SERIES[deck.theme] ? deck.theme : 'clean';
+  const brand = deck.brand || {}, col = brandColors(theme, brand.accent);
   let k = 0;
   const at = key => (E ? ` contenteditable="true" data-k="${key}"` : '');
   const ed = (key, v, tag = 'div', cls = '') => `<${tag} class="m ${cls}" style="--i:${k++}"${at(key)}>${esc(v)}</${tag}>`;
   const t = (key, v, tag = 'span', cls = '') => `<${tag} class="${cls}"${at(key)}>${esc(v)}</${tag}>`;
   const list = (key, arr) => (arr?.length ? `<ul>${arr.map((b, j) => ed(`${key}.${j}`, b, 'li', 'frag')).join('')}</ul>` : '');
-  const head = () => `${s.kicker ? ed('kicker', s.kicker, 'div', 'kicker') : ''}${ed('title', s.title, 'h2')}`;
-  let body = '';
-  switch (s.layout) {
-    case 'title':
-      body = `${s.kicker ? ed('kicker', s.kicker, 'div', 'kicker') : ''}${ed('title', s.title || deck.title, 'h1')}${ed('subtitle', s.subtitle ?? deck.subtitle ?? '', 'div', 'sub')}${ed('team', s.team ?? deck.team ?? '', 'div', 'meta')}`; break;
+  const head = (fallback = '') => `${s.kicker ? ed('kicker', s.kicker, 'div', 'kicker') : ''}${ed('title', s.title || fallback, 'h2')}`;
+  const kick = () => (s.kicker ? ed('kicker', s.kicker, 'div', 'kicker') : '');
+  let body = '', layout = LAYOUTS.includes(s.layout) ? s.layout : 'bullets';
+  switch (layout) {
+    case 'title': {
+      const logo = /^(data:image\/|blob:)/.test(brand.logo || '') ? `<div class="tl-logo"><img src="${esc(brand.logo)}" alt=""></div>` : '';
+      const meta = [s.team ?? deck.team, brand.org, brand.date || ''].filter(Boolean).map(esc).join('<i>·</i>');
+      body = `<div class="cover">${kick()}${ed('title', s.title || deck.title, 'h1')}${ed('subtitle', s.subtitle ?? deck.subtitle ?? '', 'div', 'sub')}<div class="meta m" style="--i:${k++}">${meta}</div></div><div class="cover-art" aria-hidden="true">${logo}</div>`; break;
+    }
     case 'section':
-      body = `${s.kicker ? ed('kicker', s.kicker, 'div', 'kicker') : ''}${ed('title', s.title, 'h1')}`; break;
+      body = `<div class="sec-no m" style="--i:${k++}">${String(Math.max(1, sectionsOf(deck).indexOf(String(s.kicker || s.title || '').trim()) + 1)).padStart(2, '0')}</div>${kick()}${ed('title', s.title, 'h1')}`; break;
+    case 'agenda': {
+      const secs = s.bullets?.length ? s.bullets : sectionsOf(deck);
+      body = `${head('목차')}<div class="body"><ol class="agenda">${secs.map((x, j) => `<li class="m" style="--i:${k++}"><span class="ag-n">${String(j + 1).padStart(2, '0')}</span>${s.bullets?.length ? t(`bullets.${j}`, x) : `<span>${esc(x)}</span>`}</li>`).join('')}</ol></div>`; break;
+    }
+    case 'summary':
+      body = `${head('핵심 요약')}<div class="body"><div class="sum">${(s.bullets || []).map((x, j) => `<div class="sum-card m frag" style="--i:${k++}"><span class="sum-n">${j + 1}</span>${t(`bullets.${j}`, x, 'p')}</div>`).join('')}</div></div>`; break;
     case 'quote':
-      body = `${s.kicker ? ed('kicker', s.kicker, 'div', 'kicker') : ''}${ed('quote', s.quote || s.title, 'blockquote')}${s.bullets?.length ? ed('bullets.0', s.bullets[0], 'div', 'sub') : ''}`; break;
+      body = `${kick()}${ed('quote', s.quote || s.title, 'blockquote')}${s.bullets?.length ? ed('bullets.0', s.bullets[0], 'div', 'sub') : ''}`; break;
     case 'end':
-      body = `${ed('title', s.title || '감사합니다', 'h1')}${s.bullets?.length ? ed('bullets.0', s.bullets.join(' · '), 'div', 'sub') : ''}`; break;
+      body = `${ed('title', s.title || '감사합니다', 'h1')}${s.bullets?.length ? ed('bullets.0', s.bullets.join(' · '), 'div', 'sub') : ''}<div class="meta m" style="--i:${k++}">${[s.team ?? deck.team, brand.org].filter(Boolean).map(esc).join('<i>·</i>')}</div>`; break;
     case 'two-col':
-      body = `${head()}<div class="cols">${['left', 'right'].map(c => `<div class="col m frag" style="--i:${k++}">${t(`${c}.heading`, s[c]?.heading || '', 'h3')}<ul>${(s[c]?.items || []).map((b, j) => t(`${c}.items.${j}`, b, 'li')).join('')}</ul></div>`).join('')}</div>`; break;
+      body = `${head()}<div class="body"><div class="cols">${['left', 'right'].map((c, ci) => `<div class="col ${ci ? 'col-b' : 'col-a'} m frag" style="--i:${k++}">${t(`${c}.heading`, s[c]?.heading || '', 'h3')}<ul>${(s[c]?.items || []).map((b, j) => t(`${c}.items.${j}`, b, 'li')).join('')}</ul></div>`).join('')}</div></div>`; break;
     case 'flow': {
-      const st = s.steps || [];
-      body = `${head()}<div class="flow" style="grid-template-columns:repeat(${Math.max(1, st.length)},1fr)">${st.map((x, j) => `<div class="fstep m frag" style="--i:${k++}">${j ? '<div class="arrow">→</div>' : ''}<div class="node">${t(`steps.${j}.label`, x.label, 'b')}${t(`steps.${j}.desc`, x.desc || '', 'span')}</div></div>`).join('')}</div>${s.bullets?.length ? `<div class="flow-notes">${list('bullets', s.bullets)}</div>` : ''}`; break;
+      const st = s.steps || [], cols = st.length <= 4 ? Math.max(1, st.length) : Math.ceil(st.length / 2);
+      body = `${head()}<div class="body"><div class="flow${st.length > 4 ? ' wrap' : ''}" style="grid-template-columns:repeat(${cols},1fr)">${st.map((x, j) => `<div class="fstep m frag" style="--i:${k++}">${j % cols ? '<div class="arrow">→</div>' : ''}<div class="node"><em>${String(j + 1).padStart(2, '0')}</em>${t(`steps.${j}.label`, x.label, 'b')}${t(`steps.${j}.desc`, x.desc || '', 'span')}</div></div>`).join('')}</div>${s.bullets?.length ? `<div class="flow-notes">${list('bullets', s.bullets)}</div>` : ''}</div>`; break;
     }
     case 'metrics':
-      body = `${head()}<div class="metrics">${(s.metrics || []).map((x, j) => `<div class="metric m frag" style="--i:${k++}">${t(`metrics.${j}.value`, x.value, 'b', 'count')}${t(`metrics.${j}.label`, x.label, 'span')}</div>`).join('')}</div>`; break;
+      body = `${head()}<div class="body"><div class="metrics">${(s.metrics || []).map((x, j) => `<div class="metric m frag" style="--i:${k++}">${t(`metrics.${j}.value`, x.value, 'b', 'count')}${t(`metrics.${j}.label`, x.label, 'span')}</div>`).join('')}</div></div>`; break;
     case 'chart':
-      body = `${head()}<div class="chartbox m" style="--i:${k++}">${chartSVG(s.chart, theme)}</div>${s.chart?.caption ? ed('chart.caption', s.chart.caption, 'div', 'caption') : ''}`; break;
+      body = `${head()}<div class="body"><div class="chartbox m" style="--i:${k++}">${chartSVG(s.chart, theme, brand.accent ? col.accent : null)}</div>${s.chart?.caption ? ed('chart.caption', s.chart.caption, 'div', 'caption') : ''}</div>`; break;
     case 'timeline':
-      body = `${head()}<div class="timeline" style="grid-template-columns:repeat(${Math.max(1, (s.timeline || []).length)},1fr)">${(s.timeline || []).map((x, j) => `<div class="tl m frag ${x.done ? '' : 'todo'}" style="--i:${k++ + 2}">${t(`timeline.${j}.when`, x.when, 'b')}${t(`timeline.${j}.what`, x.what, 'p')}</div>`).join('')}</div>`; break;
+      body = `${head()}<div class="body"><div class="timeline" style="grid-template-columns:repeat(${Math.max(1, (s.timeline || []).length)},1fr)">${(s.timeline || []).map((x, j) => `<div class="tl m frag ${x.done ? '' : 'todo'}" style="--i:${k++ + 2}">${t(`timeline.${j}.when`, x.when, 'b')}${t(`timeline.${j}.what`, x.what, 'p')}</div>`).join('')}</div></div>`; break;
     case 'image': {
       const raw = opt.asset?.(s.image), src = /^(data:image\/|blob:)/.test(raw || '') ? raw : null; // 내부 그림만 (외부 주소로 새 나가지 않게)
-      body = `${head()}<div class="imgbox${s.bullets?.length ? '' : ' solo'}"><div class="imgcell m" style="--i:${k++}">${src ? `<img src="${esc(src)}" alt="${esc(s.caption || s.title || '')}">` : `<div class="ph">이미지 자리${s.image ? '<br><small>' + esc(s.image) + '</small>' : ''}</div>`}${s.caption ? t('caption', s.caption, 'div', 'imgcap') : ''}</div>${s.bullets?.length ? `<div>${list('bullets', s.bullets)}</div>` : ''}</div>`; break;
+      body = `${head()}<div class="body"><div class="imgbox${s.bullets?.length ? '' : ' solo'}"><div class="imgcell m" style="--i:${k++}">${src ? `<img src="${esc(src)}" alt="${esc(s.caption || s.title || '')}">` : `<div class="ph">그림을 넣어 주세요${s.image ? '<br><small>' + esc(s.image) + '</small>' : ''}</div>`}${s.caption ? t('caption', s.caption, 'div', 'imgcap') : ''}</div>${s.bullets?.length ? `<div>${list('bullets', s.bullets)}</div>` : ''}</div></div>`; break;
     }
-    case 'table':
-      body = `${head()}<table class="tbl m" style="--i:${k++}"><thead><tr>${(s.table?.head || []).map((h, j) => t(`table.head.${j}`, h, 'th')).join('')}</tr></thead><tbody>${(s.table?.rows || []).map((r, ri) => `<tr class="${s.table?.highlight === ri ? 'hl' : ''}">${r.map((c, ci) => t(`table.rows.${ri}.${ci}`, c, 'td')).join('')}</tr>`).join('')}</tbody></table>`; break;
+    case 'table': {
+      const rows = s.table?.rows || [], hd = s.table?.head || [];
+      const numCol = hd.map((_, ci) => { const cells = rows.map(r => String(r[ci] ?? '').trim()).filter(Boolean); return cells.length > 0 && cells.filter(c => NUMERIC.test(c)).length / cells.length >= 0.6; });
+      body = `${head()}<div class="body"><table class="tbl m" style="--i:${k++}"><thead><tr>${hd.map((h, j) => t(`table.head.${j}`, h, 'th', numCol[j] ? 'num' : '')).join('')}</tr></thead><tbody>${rows.map((r, ri) => `<tr class="${s.table?.highlight === ri ? 'hl' : ''}">${r.map((c, ci) => t(`table.rows.${ri}.${ci}`, c, 'td', numCol[ci] ? 'num' : '')).join('')}</tr>`).join('')}</tbody></table></div>`; break;
+    }
     default:
-      body = `${head()}${list('bullets', s.bullets)}`;
+      body = `${head()}<div class="body">${list('bullets', s.bullets)}</div>`;
   }
-  const foot = ['title', 'section', 'end'].includes(s.layout) ? '' : `<div class="foot">${i + 1} / ${n}</div>`;
-  return `<div class="slide t-${theme} L-${esc(s.layout || 'bullets')}" data-i="${i}">${body}${foot}</div>`;
+  // 시사점 띠: 결과·비교·분석 장의 결론 한 문장
+  if (s.takeaway && !['title', 'section', 'end', 'quote', 'agenda', 'summary'].includes(layout)) body += `<div class="takeaway m" style="--i:${k++}"><b>시사점</b>${t('takeaway', s.takeaway)}</div>`;
+  // 마스터: 섹션 진행 표시, 꼬리말(로고·조직·보안등급·날짜), 출처, 쪽 번호
+  let chrome = '';
+  if (!['title', 'section', 'end'].includes(layout)) {
+    const secs = sectionsOf(deck), cur = String(s.kicker || '').trim();
+    if (brand.nav !== false && secs.length >= 3) chrome += `<nav class="mst-nav" aria-hidden="true">${secs.map(x => `<span class="${x === cur ? 'on' : ''}">${esc(x)}</span>`).join('')}</nav>`;
+    const logo = /^(data:image\/|blob:)/.test(brand.logo || '') ? `<img class="mst-logo" src="${esc(brand.logo)}" alt="">` : '';
+    const left = [brand.org, brand.label ? `<b>${esc(brand.label)}</b>` : '', brand.date].filter(Boolean).map(x => (x.startsWith?.('<b>') ? x : esc(x))).join('<i>·</i>');
+    const src = brand.sources !== false && s.sources?.length ? `<div class="mst-src">출처: ${s.sources.map(esc).join(', ')}</div>` : '';
+    chrome += `${src}<div class="mst-foot"><span class="mst-left">${logo}${left}</span><span class="foot">${i + 1} / ${n}</span></div>`;
+  }
+  const vars = brand.accent ? ` style="--s-accent:${col.accent};--s-soft:${col.soft};--s-line-a:${col.line}"` : '';
+  const style = deck.style === 'report' ? ' S-report' : '';
+  return `<div class="slide t-${theme} L-${layout}${style}${s.takeaway ? ' has-tk' : ''}" data-i="${i}"${vars}>${body}${chrome}</div>`;
 }
 
 /* ---------- 모션 ---------- */

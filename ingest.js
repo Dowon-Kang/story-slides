@@ -4,7 +4,7 @@
 
 const TEXT_EXT = /\.(txt|md|markdown|rst|tex|bib|py|js|mjs|ts|tsx|jsx|java|kt|c|cc|cpp|h|hpp|cs|go|rs|rb|php|swift|m|r|sql|sh|bat|ps1|yaml|yml|toml|json|csv|tsv|html|htm|css|xml|ino|vhd|vhdl|v|sv|log|cfg|ini|gradle|cmake|dart|lua|scala|pde)$/i;
 const DOC_TEXT = /\.(txt|md|markdown|rst|tex)$/i;
-const SKIP = /(^|\/)(__MACOSX|node_modules|\.git|\.svn|\.venv|venv|env|__pycache__|dist|build|out|target|\.idea|\.vscode|\.gradle|\.next|bin|obj)(\/|$)|(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$|\.(lock|min\.js|map|pyc|o|class|exe|dll|so|dylib|bin|pt|pth|onnx|h5|ckpt|weights|npy|npz|pkl|mp4|mov|avi|mp3|wav)$/i;
+const SKIP = /(^|\/)\.(?!\/)[^/]*$|(^|\/)(LICENSE|COPYING)(\.(md|txt))?$|(^|\/)(__MACOSX|node_modules|\.git|\.svn|\.venv|venv|env|__pycache__|dist|build|out|target|\.idea|\.vscode|\.gradle|\.next|bin|obj)(\/|$)|(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$|\.(lock|min\.js|map|pyc|o|class|exe|dll|so|dylib|bin|pt|pth|onnx|h5|ckpt|weights|npy|npz|pkl|mp4|mov|avi|mp3|wav)$/i;
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const MEDIA_MIN = 12000, MEDIA_PER_DOC = 10;
 

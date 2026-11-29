@@ -49,28 +49,90 @@ export const TYPES = {
 
 /* ---------- 자료 → 프롬프트 재료 ---------- */
 export const BUDGET = 150000;
-export function buildSources(files) {
+// 코드 구조 요약: 함수·클래스 선언, 바로 아래 설명(docstring), 주석, 상수
+export function codeOutline(text) {
+  const lines = text.split('\n'), out = [];
+  const decl = /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:def |class |function\*? |func |fn |struct |interface |enum |type |impl |public |private |protected |static |@\w+)/;
+  const constant = /^\s*(?:export\s+)?(?:const |let |var )?[A-Z][A-Z0-9_]{2,}\s*[=:]/;
+  const comment = /^\s*(#(?!!)|\/\/|\/\*\*|\* |--\s)/;
+  const arrow = /^\s*(?:export\s+)?(?:const|let)\s+\w+\s*=\s*(?:async\s*)?\(?[\w\s,{}=]*\)?\s*=>/;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim() || l.length > 240) continue;
+    if (decl.test(l) || arrow.test(l)) {
+      out.push(l);
+      const nx = (lines[i + 1] || '').trim();
+      if (/^("""|'''|\/\*\*|#)/.test(nx)) out.push(lines[i + 1].replace(/("""|''')\s*$/, '').slice(0, 200));
+    } else if (constant.test(l) || comment.test(l)) out.push(l.slice(0, 200));
+  }
+  return out.join('\n');
+}
+// HTML: 화면에 보이는 글자 + 스크립트 구조
+function htmlDigest(text) {
+  try {
+    const d = new DOMParser().parseFromString(text, 'text/html');
+    const scripts = [...d.querySelectorAll('script')].map(x => x.textContent).join('\n');
+    d.querySelectorAll('script,style,svg,noscript').forEach(x => x.remove());
+    const visible = (d.title ? `[제목] ${d.title}\n` : '') + (d.body?.textContent || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+    return `[화면 글자]\n${visible}\n\n[스크립트 구조]\n${codeOutline(scripts)}`;
+  } catch { return text; }
+}
+// 파일 하나를 cap 글자 안으로: 문서·데이터는 앞에서부터, 코드는 앞부분 + 구조 요약
+function fitText(f, cap) {
+  const t = f.text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  if (t.length <= cap) return { body: t, note: '' };
+  if (f.kind === 'code') {
+    const src = /\.html?$/i.test(f.path) ? htmlDigest(t) : null;
+    if (src && src.length <= cap) return { body: src, note: '(HTML은 화면 글자와 스크립트 구조만)' };
+    const outline = codeOutline(src || t), headLen = Math.min(2500, Math.floor(cap * 0.3));
+    const body = (src || t).slice(0, headLen) + '\n…\n[구조 요약: 함수·클래스·주석]\n' + outline.slice(0, cap - headLen - 40);
+    return { body, note: '(앞부분 + 구조 요약)' };
+  }
+  return { body: t.slice(0, cap), note: '(이하 생략)' };
+}
+// 개인정보 가리기: 이메일, 전화번호, 주민등록번호, 카드번호
+export function maskPII(t) {
+  return t.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[이메일]')
+    .replace(/\b\d{6}\s?-\s?[1-4]\d{6}\b/g, '[주민번호]')
+    .replace(/\b(?:\d{4}[- ]){3}\d{4}\b/g, '[카드번호]')
+    .replace(/(?<!\d)(?:\+82[- ]?)?0\d{1,2}[- .]?\d{3,4}[- .]?\d{4}(?!\d)/g, '[전화번호]');
+}
+export function buildSources(files, opt = {}) {
   const used = files.filter(f => f.kind !== 'skip');
   const tree = used.map(f => `- ${f.path} (${f.kind}${f.from ? `, ${f.from} 안의 그림` : ''}${f.scan ? ', 스캔 페이지' : ''})`).join('\n');
   const order = { doc: 0, data: 1, code: 2 };
-  const texts = used.filter(f => f.text).sort((a, b) => order[a.kind] - order[b.kind] || (/readme|보고서|report/i.test(b.path) - /readme|보고서|report/i.test(a.path)));
-  let budget = BUDGET; const parts = [];
-  for (const f of texts) {
-    const cap = Math.min(f.kind === 'doc' ? 40000 : f.kind === 'data' ? 12000 : 6000, budget);
-    if (cap < 400) { parts.push(`<file path="${f.path}">(분량 초과로 생략)</file>`); continue; }
-    const t = f.text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').slice(0, cap);
-    budget -= t.length;
-    parts.push(`<file path="${f.path}">\n${t}${f.text.length > cap ? '\n…(이하 생략)' : ''}\n</file>`);
+  const key = /readme|보고서|report|요구|공지|안내|가이드|interface|설계|design/i;
+  const texts = used.filter(f => f.text?.trim()).sort((a, b) => order[a.kind] - order[b.kind] || (key.test(b.path) - key.test(a.path)) || a.text.length - b.text.length);
+  // 1단계: 종류별 기본 몫  2단계: 남은 예산을 잘린 파일에 고르게 더 나눔 (문서 > 데이터 > 코드)
+  const base = { doc: 40000, data: 12000, code: 8000 };
+  const alloc = texts.map(f => Math.min(f.text.length, base[f.kind] || 8000));
+  let rest = BUDGET - alloc.reduce((x, y) => x + y, 0);
+  if (rest < 0) { // 기본 몫만으로도 넘치면 우선순위 낮은 것부터 줄임
+    for (let i = texts.length - 1; i >= 0 && rest < 0; i--) { const cut = Math.min(alloc[i] - 600, -rest); if (cut > 0) { alloc[i] -= cut; rest += cut; } }
   }
+  for (const kind of ['doc', 'data', 'code']) {
+    for (let guard = 0; rest > 500 && guard < 20; guard++) {
+      const open = texts.map((f, i) => i).filter(i => texts[i].kind === kind && alloc[i] < texts[i].text.length);
+      if (!open.length) break;
+      const share = Math.floor(rest / open.length);
+      for (const i of open) { const add = Math.min(share, texts[i].text.length - alloc[i]); alloc[i] += add; rest -= add; }
+    }
+  }
+  const parts = texts.map((f, i) => {
+    let { body, note } = fitText(f, alloc[i]);
+    if (opt.mask) body = maskPII(body);
+    return `<file path="${f.path}"${note ? ` note="${note}"` : ''}>\n${body}\n</file>`;
+  });
   // 그림: 스캔 페이지(글자 정보) > 단독 이미지 > 문서 속 그림 순, 최대 12장
   const imgs = used.filter(f => f.kind === 'image');
   const images = [...imgs.filter(f => f.scan), ...imgs.filter(f => !f.scan && !f.from), ...imgs.filter(f => !f.scan && f.from)].slice(0, 12);
-  return { tree, body: parts.join('\n\n'), images, chars: parts.join('').length, total: texts.reduce((a, f) => a + f.text.length, 0) };
+  const total = texts.reduce((x, f) => x + f.text.length, 0), chars = parts.join('').length;
+  return { tree, body: parts.join('\n\n'), images, chars, total, summarized: texts.filter((f, i) => alloc[i] < f.text.length).map(f => f.path) };
 }
 
 /* ---------- 스키마와 원칙 ---------- */
 const SLIDE_SCHEMA = `{
-    "layout": "title | section | bullets | two-col | flow | metrics | chart | timeline | image | table | quote | end",
+    "layout": "title | agenda | summary | section | bullets | two-col | flow | metrics | chart | timeline | image | table | quote | end",
     "kicker": "섹션 이름 (요구 항목명과 맞춤)",
     "title": "주장형 제목: 이 장에서 청중이 가져갈 결론 한 문장",
     "bullets": ["짧은 근거 (최대 4개, 각 40자 이내)"],
@@ -82,6 +144,7 @@ const SLIDE_SCHEMA = `{
     "image": "자료 목록에 있는 이미지 경로 그대로", "caption": "그림 설명",
     "table": {"head": ["", ""], "rows": [["", ""]], "highlight": 0},
     "quote": "",
+    "takeaway": "이 장의 시사점(so what) 한 문장, 40자 이내",
     "build": false,
     "notes": "발표 대본: 실제로 말할 구어체 문장 (1초≈4~5글자)",
     "seconds": 40,
@@ -107,7 +170,13 @@ const PRINCIPLES = `원칙
 6. 모션: 이야기 순서가 중요한 bullets·flow·timeline·two-col 장에만 "build": true (발표 때 하나씩 등장). 표지·결과 숫자 장은 false.
 7. 대본(notes): 그대로 읽어도 자연스러운 존댓말 구어체. 화면 글자를 읽지 말고 해설. 장 사이 연결 문장 포함.
 8. 질의응답이 있으면 end 장 notes에 예상 질문 3개와 짧은 답변.
-9. 레이아웃에 쓰지 않는 필드는 생략.`;
+9. 레이아웃에 쓰지 않는 필드는 생략.
+10. 기업 덱 구성: 8장 이상이거나 10분 이상이면 표지 다음에 agenda(목차, 내용은 비워도 됨: kicker로 자동 생성). 보고·피칭·최종발표는 앞부분에 summary(핵심 요약: bullets 3개, 각각 결론 문장). 결과·비교·분석 장에는 takeaway(시사점 한 문장)를 넣어 청중이 가져갈 결론을 못 박음.
+11. 출처: 수치·사실을 쓴 장은 sources에 근거 파일 경로를 반드시 적음 (화면 아래 각주로 표시됨).`;
+const STYLE_RULES = {
+  present: '',
+  report: `장표 스타일: 보고서형(읽는 장표). 발표 없이 읽어도 이해되게 씁니다. bullets는 개조식(~함, ~임, 명사형 종결)으로 최대 6개, 각 60자 이내. 모든 내용 장에 takeaway. 표지 다음에 summary(핵심 요약). notes는 보고 시 덧붙일 한두 문장만.`,
+};
 
 function blueprint(typeKey) {
   const T = TYPES[typeKey];
@@ -117,10 +186,11 @@ function blueprint(typeKey) {
   return `발표 유형: ${fmt([typeKey, T])}\n(과제 요구사항이 있으면 요구사항 항목이 우선이고, 위 구성은 각 항목을 어떻게 채울지의 기준입니다)`;
 }
 
-export function genSystem(typeKey) {
+export function genSystem(typeKey, style = 'present') {
   return `당신은 대학·연구·기업 발표를 수백 번 코칭한 한국어 발표자료 디자이너입니다. 사용자가 올린 프로젝트 자료를 끝까지 읽고, 과제 요구사항을 빠짐없이 다루는 발표 덱을 JSON으로 설계합니다.
 
 ${PRINCIPLES}
+${STYLE_RULES[style] || ''}
 
 ${blueprint(typeKey)}
 
@@ -129,7 +199,7 @@ ${blueprint(typeKey)}
 ${DECK_SCHEMA}`;
 }
 
-export function genUser(src, { req, minutes, team, typeKey }) {
+export function genUser(src, { req, minutes, team, typeKey, outline }) {
   const content = [];
   src.images.forEach(im => {
     content.push({ type: 'text', text: `이미지: ${im.path}` });
@@ -150,21 +220,42 @@ ${src.tree || '(없음)'}
 # 자료 내용
 ${src.body || '(텍스트 자료 없음)'}
 
+${outline ? `\n# 승인된 목차 (이대로 만드세요: 장 순서·kicker·헤드라인(title)·레이아웃을 유지하고 내용만 자료로 채움)\n${JSON.stringify(outline)}\n` : ''}
 위 자료를 근거로, 요구사항 항목에 맞춘 발표 덱 JSON을 만드세요.` });
   return content;
+}
+
+// 고스트 덱: 목차와 장별 헤드라인만 먼저 (빠르고 짧음) → 사람이 합의한 뒤 본문 생성
+export function outlineSystem(typeKey, style = 'present') {
+  return `당신은 한국어 발표자료 디자이너입니다. 본문을 만들기 전에 '고스트 덱'(목차와 장별 헤드라인)만 설계합니다. 사용자는 이것을 상사·팀과 먼저 합의한 뒤 본문을 만듭니다.
+
+${PRINCIPLES}
+${STYLE_RULES[style] || ''}
+
+${blueprint(typeKey)}
+
+출력: 설명 없이 JSON 하나만.
+{
+  "type": "발표 유형 키",
+  "title": "발표 제목", "subtitle": "한 줄 부제",
+  "summary": "자료 요약 2문장",
+  "requirements": [{"item": "요구 항목", "slides": [2], "covered": true, "note": ""}],
+  "gaps": ["자료에 없어 채워야 할 것"],
+  "outline": [{"kicker": "섹션", "title": "주장형 헤드라인(결론 문장)", "layout": "권장 레이아웃", "seconds": 40, "points": ["이 장의 근거 2~3개, 짧게"]}]
+}`;
 }
 
 const deckBrief = deck => `제목: ${deck.title}\n요약: ${deck.summary || ''}\n핵심 사실:\n${(deck.facts || []).map(f => `- ${f.fact}${f.source ? ` (${f.source})` : ''}`).join('\n')}\n목차:\n${deck.slides.map((s, i) => `${i + 1}. [${s.layout}] ${s.title || ''}`).join('\n')}`;
 const stripAssets = deck => { const { assets, ...rest } = deck; return rest; };
 
-export function slideSystem() {
-  return `당신은 한국어 발표자료 디자이너입니다. 덱의 슬라이드 한 장을 요청에 맞게 고칩니다.\n\n${PRINCIPLES}\n\n출력: 설명 없이 슬라이드 객체 하나만 JSON으로 출력합니다. seconds는 특별한 요청이 없으면 유지.\n${SLIDE_SCHEMA}`;
+export function slideSystem(style = 'present') {
+  return `당신은 한국어 발표자료 디자이너입니다. 덱의 슬라이드 한 장을 요청에 맞게 고칩니다.\n\n${PRINCIPLES}\n${STYLE_RULES[style] || ''}\n\n출력: 설명 없이 슬라이드 객체 하나만 JSON으로 출력합니다. seconds는 특별한 요청이 없으면 유지. 장을 나누라는 요청이면 {"slides": [슬라이드, 슬라이드]} 형태로 출력합니다.\n${SLIDE_SCHEMA}`;
 }
 export function slideUser(deck, idx, ask, src) {
   return [{ type: 'text', text: `# 덱 개요\n${deckBrief(deck)}\n\n# 고칠 슬라이드 (${idx + 1}장)\n${JSON.stringify(deck.slides[idx], null, 1)}\n\n# 요청\n${ask}${src ? `\n\n# 자료 (참고)\n${src.tree}\n${src.body.slice(0, 40000)}` : ''}` }];
 }
-export function reviseSystem(typeKey) {
-  return `당신은 한국어 발표자료 디자이너입니다. 기존 덱을 요청에 맞게 고칩니다. 요청과 관계없는 장은 그대로 둡니다.\n\n${PRINCIPLES}\n\n${blueprint(typeKey)}\n\n출력: 설명 없이 같은 스키마의 덱 JSON 전체를 출력합니다.\n${DECK_SCHEMA}`;
+export function reviseSystem(typeKey, style = 'present') {
+  return `당신은 한국어 발표자료 디자이너입니다. 기존 덱을 요청에 맞게 고칩니다. 요청과 관계없는 장은 그대로 둡니다.\n\n${PRINCIPLES}\n${STYLE_RULES[style] || ''}\n\n${blueprint(typeKey)}\n\n출력: 설명 없이 같은 스키마의 덱 JSON 전체를 출력합니다.\n${DECK_SCHEMA}`;
 }
 export function reviseUser(deck, ask, minutes) {
   return [{ type: 'text', text: `# 현재 덱 (발표 시간 ${minutes}분)\n${JSON.stringify(stripAssets(deck))}\n\n# 요청\n${ask}` }];
@@ -187,8 +278,9 @@ export function reviewUser(deck, req, minutes) {
 }
 
 /* ---------- 호출 ---------- */
-export async function callClaude({ key, model, system, content, maxTokens = 32000, onText, signal }) {
-  const send = mt => fetch('https://api.anthropic.com/v1/messages', {
+export const DEFAULT_BASE = 'https://api.anthropic.com';
+export async function callClaude({ key, model, system, content, maxTokens = 32000, onText, signal, base = DEFAULT_BASE }) {
+  const send = mt => fetch(`${String(base || DEFAULT_BASE).replace(/\/+$/, '')}/v1/messages`, {
     method: 'POST', signal,
     headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
     body: JSON.stringify({ model, max_tokens: mt, system, stream: true, messages: [{ role: 'user', content }] }),
@@ -220,32 +312,73 @@ export async function callClaude({ key, model, system, content, maxTokens = 3200
   return text;
 }
 
-// 길이 한도·채팅 끊김으로 잘린 JSON: 마지막으로 완성된 값까지만 남기고 괄호를 닫음
-export function repairJson(s) {
-  const a = s.indexOf('{'); if (a < 0) return null;
+// ---------- AI 답에서 JSON 꺼내기 ----------
+// 채팅 답은 설명 문장이 섞이고, 길면 끊기고, "계속"으로 나뉘어 옵니다. 그래도 잃지 않게:
+//  1) 첫 '{'부터 괄호 짝을 세어 완결된 객체만 꺼냄 (뒤에 붙은 설명의 {}에 속지 않음)
+//  2) 코드블록이 여러 개면 이어 붙임: 겹친 부분 제거, 같은 장을 처음부터 다시 쓴 경우 그 지점에 덮어씀
+//  3) 그래도 미완이면 마지막으로 완성된 값까지만 남기고 괄호를 닫음 (lastRepaired = true)
+function scanJson(s) {
+  const a = s.indexOf('{'); if (a < 0) return { text: '', complete: false };
   const stack = []; let inStr = false, escp = false, safe = -1, safeStack = null;
   for (let i = a; i < s.length; i++) {
     const c = s[i];
     if (inStr) { if (escp) escp = false; else if (c === '\\') escp = true; else if (c === '"') inStr = false; continue; }
     if (c === '"') inStr = true;
     else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
-    else if (c === '}' || c === ']') { stack.pop(); if (!stack.length) return s.slice(a, i + 1); safe = i; safeStack = stack.slice(); }
+    else if (c === '}' || c === ']') {
+      stack.pop();
+      if (!stack.length) return { text: s.slice(a, i + 1), complete: true };
+      safe = i; safeStack = stack.slice();
+    }
   }
-  if (safe < 0) return null;
-  return s.slice(a, safe + 1).replace(/,\s*$/, '') + safeStack.reverse().join('');
+  if (safe < 0) return { text: '', complete: false };
+  return { text: s.slice(a, safe + 1).replace(/,\s*$/, '') + safeStack.reverse().join(''), complete: false };
+}
+export function repairJson(s) { return scanJson(s).text || null; }
+function fenceParts(t) {
+  const out = [], re = /```[a-zA-Z]*[ \t]*\n?([\s\S]*?)(?:```|$)/g;
+  let m;
+  while ((m = re.exec(t))) { if (m[1].trim()) out.push(m[1].replace(/\r?\n$/, '')); if (m.index === re.lastIndex) re.lastIndex++; } // 닫는 ``` 앞 줄바꿈은 내용 아님
+  return out;
+}
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function joinParts(parts) {
+  let acc = parts[0] || '';
+  for (const p of parts.slice(1)) {
+    const q = p.replace(/^\s+/, '');
+    let ov = 0;
+    for (let k = Math.min(400, acc.length, q.length); k >= 12; k--) if (acc.endsWith(q.slice(0, k))) { ov = k; break; }
+    if (ov) { acc += q.slice(ov); continue; }
+    // 같은 장을 처음부터 다시 쓴 경우: 다시 쓴 앞부분(공백 무시)이 앞 조각 어디서 시작했는지 찾아 그 자리부터 교체.
+    // 앞 조각은 중간에 끊겼으니 비교 길이를 길게→짧게 줄여 가며 찾음
+    if (/^[{"\[]/.test(q)) {
+      let at = -1;
+      for (const len of [120, 80, 50, 32, 20]) {
+        const toks = q.slice(0, len).trim().split(/\s+/).filter(Boolean);
+        if (toks.join('').length < 12) continue;
+        const pat = new RegExp(toks.map(reEsc).join('\\s*'), 'g');
+        let m; while ((m = pat.exec(acc))) { at = m.index; if (m.index === pat.lastIndex) pat.lastIndex++; }
+        if (at >= 0) break;
+      }
+      if (at >= 0) { acc = acc.slice(0, at) + q; continue; }
+    }
+    acc += p; // 정확히 이어진 답: 그대로 붙임 (문자열 중간일 수 있으니 공백도 보존)
+  }
+  return acc;
 }
 export function parseJson(text) {
   parseJson.lastRepaired = false;
-  const t = String(text).replace(/```(?:json)?/gi, '').trim();
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a < 0) throw new Error('응답에서 JSON을 찾지 못했어요');
-  const body = b > a ? t.slice(a, b + 1) : t.slice(a);
+  const raw = String(text ?? ''), fences = fenceParts(raw);
+  const sources = [];
+  if (fences.length > 1) sources.push(joinParts(fences));
+  if (fences.length) sources.push(fences.join('\n'));
+  sources.push(raw.replace(/```[a-zA-Z]*/g, ''));
   const tidy = x => x.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"');
-  try { return JSON.parse(body); } catch {}
-  try { return JSON.parse(tidy(body)); } catch {}
-  const fixed = repairJson(t.slice(a));
-  if (fixed) { try { const v = JSON.parse(tidy(fixed)); parseJson.lastRepaired = true; return v; } catch {} }
-  throw new Error('AI의 답이 JSON 형식이 아니에요. 답 전체를 복사했는지 확인해 주세요');
+  const tryParse = x => { try { return JSON.parse(x); } catch {} try { return JSON.parse(tidy(x)); } catch {} return undefined; };
+  for (const s of sources) { const r = scanJson(s); if (r.complete) { const v = tryParse(r.text); if (v !== undefined) return v; } }
+  for (const s of sources) { const r = scanJson(s); if (!r.complete && r.text) { const v = tryParse(r.text); if (v !== undefined) { parseJson.lastRepaired = true; return v; } } }
+  if (raw.indexOf('{') < 0) throw new Error('AI의 답에 JSON이 없어요. AI가 거절했거나 설명만 했는지 확인해 주세요');
+  throw new Error('AI의 답을 읽지 못했어요. 답이 끊겼다면 채팅에서 "계속"을 눌러 받은 나머지도 이어서 붙여 넣으세요');
 }
 
 // 채팅(구독)용: 시스템+사용자 내용을 한 덩어리 텍스트로
