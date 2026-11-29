@@ -77,7 +77,6 @@ button:disabled{opacity:.45;cursor:default}
 .files button:hover{background:#e2e6ff}
 .files button.skip{opacity:.6;text-decoration:line-through}
 .files button.sub{background:#f4f0ff}
-.privacy{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:6px;font-size:var(--t13);color:var(--muted)}
 .type-group{display:grid;grid-template-columns:52px 1fr;gap:8px;align-items:start;margin-bottom:8px}
 .type-group > span{font-size:var(--t12);font-weight:700;color:var(--muted);padding-top:12px}
 .types{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
@@ -244,3 +243,14 @@ input[type=color]{width:44px;height:32px;padding:2px;min-height:0}
 body.printview>*:not(.print){display:none!important}
 body.printview .print{display:grid;gap:12px;padding:12px;grid-template-columns:repeat(2,640px)}
 body.printview .print .slide{transform:scale(.5);transform-origin:0 0;margin-bottom:-360px;margin-right:-640px}
+
+/* 편의 기능 */
+.saved{font-size:var(--t12);color:var(--muted);min-width:60px}
+#layoutSel{min-height:32px;padding:2px 8px;font-size:var(--t13);margin-left:8px}
+.notes-head{display:flex;align-items:flex-end;gap:8px;margin-top:12px}
+.notes-head .label{flex:1;margin:0 0 6px}
+body.dragging #drop{border-color:var(--accent);background:var(--accent-soft)}
+body.dragging .slide-wrap{outline:3px dashed var(--accent);outline-offset:4px}
+.thumbs li.drop-before > button{box-shadow:0 -3px 0 var(--accent)}
+.thumbs li.drop-after > button{box-shadow:0 3px 0 var(--accent)}
+.thumbs li[draggable=true] > button{cursor:grab}

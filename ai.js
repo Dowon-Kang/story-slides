@@ -90,14 +90,7 @@ function fitText(f, cap) {
   }
   return { body: t.slice(0, cap), note: '(이하 생략)' };
 }
-// 개인정보 가리기: 이메일, 전화번호, 주민등록번호, 카드번호
-export function maskPII(t) {
-  return t.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[이메일]')
-    .replace(/\b\d{6}\s?-\s?[1-4]\d{6}\b/g, '[주민번호]')
-    .replace(/\b(?:\d{4}[- ]){3}\d{4}\b/g, '[카드번호]')
-    .replace(/(?<!\d)(?:\+82[- ]?)?0\d{1,2}[- .]?\d{3,4}[- .]?\d{4}(?!\d)/g, '[전화번호]');
-}
-export function buildSources(files, opt = {}) {
+export function buildSources(files) {
   const used = files.filter(f => f.kind !== 'skip');
   const tree = used.map(f => `- ${f.path} (${f.kind}${f.from ? `, ${f.from} 안의 그림` : ''}${f.scan ? ', 스캔 페이지' : ''})`).join('\n');
   const order = { doc: 0, data: 1, code: 2 };
@@ -120,7 +113,6 @@ export function buildSources(files, opt = {}) {
   }
   const parts = texts.map((f, i) => {
     let { body, note } = fitText(f, alloc[i]);
-    if (opt.mask) body = maskPII(body);
     return `<file path="${f.path}"${note ? ` note="${note}"` : ''}>\n${body}\n</file>`;
   });
   // 그림: 스캔 페이지(글자 정보) > 단독 이미지 > 문서 속 그림 순, 최대 12장
@@ -278,9 +270,8 @@ export function reviewUser(deck, req, minutes) {
 }
 
 /* ---------- 호출 ---------- */
-export const DEFAULT_BASE = 'https://api.anthropic.com';
-export async function callClaude({ key, model, system, content, maxTokens = 32000, onText, signal, base = DEFAULT_BASE }) {
-  const send = mt => fetch(`${String(base || DEFAULT_BASE).replace(/\/+$/, '')}/v1/messages`, {
+export async function callClaude({ key, model, system, content, maxTokens = 32000, onText, signal }) {
+  const send = mt => fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal,
     headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
     body: JSON.stringify({ model, max_tokens: mt, system, stream: true, messages: [{ role: 'user', content }] }),

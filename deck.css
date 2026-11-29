@@ -10,6 +10,8 @@
 .t-paper{--s-bg:#faf6ee;--s-fg:#2a2420;--s-muted:#6e6358;--s-accent:#b4532a;--s-soft:#f3e6d6;--s-panel:transparent;--s-line:#d9cab3;--s-mute-mark:#d6c8b2;--s-axis:#c9b9a2;--s-r:4px;--s-head:"Noto Serif KR","Nanum Myeongjo","AppleMyungjo","Batang",serif}
 .slide [contenteditable]:hover{outline:1px dashed var(--s-accent);outline-offset:4px}
 .slide [contenteditable]:focus{outline:2px solid var(--s-accent);outline-offset:4px}
+.slide [contenteditable]:empty{min-height:1.4em}
+.slide [contenteditable]:empty::after{content:"입력";opacity:.3}
 
 /* 제목 계열 */
 .slide .kicker{color:var(--s-accent);font-weight:700;font-size:20px;letter-spacing:.04em;margin-bottom:10px}

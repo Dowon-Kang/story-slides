@@ -38,10 +38,6 @@
     <div class="row"><button class="ghost sm" id="pickFolder" type="button">📁 폴더 통째로</button><input id="folderInput" type="file" webkitdirectory multiple hidden><span id="readStatus" class="fine"></span></div>
     <div id="fileSummary" class="summary-line" hidden></div>
     <div id="fileList" class="files"></div>
-    <div class="privacy">
-      <span id="privacyLine">파일은 이 브라우저 안에서만 읽어요. 만들기를 누르면 고른 AI로 글자만 전달돼요.</span>
-      <label class="inline"><input id="mask" type="checkbox" checked> 개인정보 가리고 보내기 <small>(이메일·전화번호·주민번호·카드번호)</small></label>
-    </div>
   </section>
 
   <section class="card">
@@ -80,7 +76,7 @@
     <div class="card-head"><h2>AI 연결</h2></div>
     <div class="modes" role="radiogroup" aria-label="AI 연결 방식">
       <label class="mode"><input type="radio" name="mode" value="chat"><b>내 Claude·ChatGPT로</b><span>쓰던 채팅에 붙여넣고 답을 다시 불러오기. 구독만 있으면 추가 비용 없음</span></label>
-      <label class="mode"><input type="radio" name="mode" value="api"><b>API 키로 자동</b><span>버튼 한 번에 끝. 수정·검토도 클릭만으로 (Anthropic API 키 또는 사내 게이트웨이)</span></label>
+      <label class="mode"><input type="radio" name="mode" value="api"><b>API 키로 자동</b><span>버튼 한 번에 끝. 수정·검토도 클릭만으로 (Anthropic API 키 필요)</span></label>
     </div>
     <label class="inline opt"><input id="outlineFirst" type="checkbox"> <b>목차와 헤드라인부터 확인</b> <small>본문을 만들기 전에 장 구성을 먼저 합의해요 (보고용·10분 이상 추천)</small></label>
   </section>
@@ -143,6 +139,8 @@
       <select id="theme2" aria-label="디자인"></select>
       <button id="brandBtn" class="ghost sm">🏷 브랜드</button>
       <button id="undo" class="ghost sm icon-btn" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" disabled>↶</button>
+      <button id="redoBtn" class="ghost sm icon-btn" title="다시 실행 (Ctrl+Shift+Z)" aria-label="다시 실행" disabled>↷</button>
+      <span id="saved" class="saved" aria-live="polite"></span>
       <span class="grow"></span>
       <button id="presentNow" class="ghost sm">▶ 미리보기</button>
       <button id="rehearse" class="ghost sm" title="처음부터 넘기며 소리 내어 연습하면 장별 시간이 기록돼요">🎙 리허설</button>
@@ -161,6 +159,7 @@
     <div class="editor card tight">
       <div class="row ed-head">
         <b id="edTitle">슬라이드</b>
+        <select id="layoutSel" aria-label="레이아웃 바꾸기 (글은 그대로 옮겨요)" title="레이아웃 바꾸기: 글은 그대로 옮겨요"></select>
         <span class="grow"></span>
         <button class="icon" id="imgBtn" title="그림 넣기·바꾸기" aria-label="그림 넣기">🖼</button>
         <button class="icon" data-op="up" title="위로" aria-label="위로">↑</button>
@@ -185,7 +184,7 @@
         <div class="row"><label>차트 <select id="chartType"><option value="bar">막대</option><option value="line">선</option></select></label><label>단위 <input id="chartUnit" size="5"></label><label>강조할 항목 번호 <input id="chartHi" type="number" min="0" style="width:70px"></label></div>
         <textarea id="chartCsv" rows="4" spellcheck="false" aria-label="차트 데이터" placeholder="항목,계열1,계열2&#10;A,10,12&#10;B,14,15"></textarea>
       </div>
-      <label for="notes" class="label notes-label">발표 대본 <small>화면 글자는 클릭해서 바로 고칠 수 있어요</small></label>
+      <div class="notes-head"><label for="notes" class="label notes-label">발표 대본 <small>화면 글자는 클릭해서 바로 고쳐요 · 목록에서 Enter로 항목 추가 · 그림은 끌어다 놓거나 Ctrl+V</small></label><button id="speak" class="ghost sm" type="button">🔊 듣기</button></div>
       <textarea id="notes" rows="4"></textarea>
       <div class="row">
         <label>시간 <input id="seconds" type="number" min="5" max="600" style="width:76px"> 초</label>
@@ -243,27 +242,16 @@
         <option value="claude-haiku-5-5">Claude Haiku 5.5 (가장 빠름)</option>
       </select>
     </label>
-    <label>API 주소 <small>(사내 LLM 게이트웨이를 쓰면 바꾸세요)</small>
-      <input id="apiBase" placeholder="https://api.anthropic.com" autocomplete="off">
-    </label>
-    <p class="fine">키는 console.anthropic.com 에서 발급합니다. 키와 자료는 이 브라우저에서 위 API 주소로만 전송됩니다.</p>
+    <p class="fine">키는 console.anthropic.com 에서 발급합니다.</p>
     <div class="row"><button class="primary" value="ok">저장</button></div>
   </form>
-</dialog>
-
-<dialog id="sendCheck">
-  <div class="dlg-head"><h2>보내기 전 확인</h2></div>
-  <p id="sendSummary"></p>
-  <details><summary>보낼 내용 보기</summary><pre id="sendPreview" class="pre"></pre></details>
-  <label class="inline"><input id="sendNoAsk" type="checkbox"> 이 탭에서는 다시 묻지 않기</label>
-  <div class="row end-row"><button id="sendCancel" class="ghost">취소</button><button id="sendOk" class="primary">보내기</button></div>
 </dialog>
 
 <dialog id="relay">
   <div class="dlg-head"><h2 id="relayTitle">내 AI 채팅으로 하기</h2><button class="x" id="relayX" aria-label="닫기">✕</button></div>
   <div class="relay-step">
     <b>1. 복사해서 채팅에 붙여 넣기</b>
-    <div class="row"><button id="relayCopy" class="primary sm">📋 복사</button><button id="relayFile" class="ghost sm">⬇ 파일로 받기(.md)</button><button id="relayZip" class="ghost sm" hidden>🖼 첨부용 그림 받기(.zip)</button><span id="relaySize" class="fine"></span></div>
+    <div class="row"><button id="relayClaude" class="primary sm">📋 복사하고 Claude 열기</button><button id="relayGpt" class="primary sm">📋 복사하고 ChatGPT 열기</button><button id="relayCopy" class="ghost sm">복사만</button><button id="relayFile" class="ghost sm">⬇ 파일로 받기(.md)</button><button id="relayZip" class="ghost sm" hidden>🖼 첨부용 그림(.zip)</button><span id="relaySize" class="fine"></span></div>
     <p class="fine" id="relayImages"></p>
     <details class="tips"><summary>ChatGPT·Claude에서는 이렇게</summary>
       <ul>
@@ -275,7 +263,7 @@
     <p class="fine" id="relayTip"></p>
   </div>
   <div class="relay-step">
-    <b>2. AI의 답을 붙여 넣고 불러오기</b>
+    <b>2. AI의 답을 복사해서 이 탭으로 돌아오기</b> <small>복사한 답을 알아서 찾아 불러와요. 안 되면 아래에 붙여 넣으세요</small>
     <textarea id="relayPaste" rows="7" aria-label="AI의 답" placeholder="비워 두고 '불러오기'를 누르면 방금 복사한 답을 읽어요"></textarea>
     <p id="relayErr" class="err" hidden></p>
   </div>
@@ -291,15 +279,12 @@
 </dialog>
 
 <dialog id="brandDlg">
-  <div class="dlg-head"><h2>브랜드·마스터</h2><button class="x" onclick="this.closest('dialog').close()" aria-label="닫기">✕</button></div>
-  <label>조직 이름 <input id="bOrg" placeholder="예) ○○대학교 컴퓨터공학과 · ○○전자 전략기획팀"></label>
+  <div class="dlg-head"><h2>브랜드</h2><button class="x" onclick="this.closest('dialog').close()" aria-label="닫기">✕</button></div>
+  <label>학교·팀 이름 <input id="bOrg" placeholder="예) ○○대학교 컴퓨터공학과 · 3조"></label>
   <div class="row"><span class="label">로고</span><img id="bLogoPrev" class="logo-prev" alt="" hidden><button id="bLogoBtn" class="ghost sm">올리기</button><button id="bLogoDel" class="ghost sm" hidden>빼기</button><input id="bLogoInput" type="file" accept="image/*" hidden></div>
   <div class="row"><span class="label">강조색</span><input id="bAccent" type="color" value="#3b5bfd" aria-label="강조색"><span id="bSwatches" class="swatches"></span><button id="bAccentReset" class="link">테마 기본색</button></div>
   <p class="fine" id="bAccentNote"></p>
-  <div class="row">
-    <label>보안 등급 <select id="bLabel"><option value="">없음</option><option>대외비</option><option>사내 한정</option><option>Confidential</option><option>초안</option></select></label>
-    <label>날짜 <input id="bDate" size="12"></label>
-  </div>
+  <div class="row"><label>날짜 <input id="bDate" size="12"></label></div>
   <label class="inline"><input id="bNav" type="checkbox" checked> 위쪽에 섹션 진행 표시</label>
   <label class="inline"><input id="bSources" type="checkbox" checked> 아래쪽에 출처 각주</label>
   <label class="inline"><input id="bDefault" type="checkbox" checked> 다음 덱에도 이 설정 쓰기</label>

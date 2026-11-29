@@ -207,7 +207,7 @@ export function slideHTML(deck, s, i, n, opt = {}) {
     const secs = sectionsOf(deck), cur = String(s.kicker || '').trim();
     if (brand.nav !== false && secs.length >= 3) chrome += `<nav class="mst-nav" aria-hidden="true">${secs.map(x => `<span class="${x === cur ? 'on' : ''}">${esc(x)}</span>`).join('')}</nav>`;
     const logo = /^(data:image\/|blob:)/.test(brand.logo || '') ? `<img class="mst-logo" src="${esc(brand.logo)}" alt="">` : '';
-    const left = [brand.org, brand.label ? `<b>${esc(brand.label)}</b>` : '', brand.date].filter(Boolean).map(x => (x.startsWith?.('<b>') ? x : esc(x))).join('<i>·</i>');
+    const left = [brand.org, brand.date].filter(Boolean).map(esc).join('<i>·</i>');
     const src = brand.sources !== false && s.sources?.length ? `<div class="mst-src">출처: ${s.sources.map(esc).join(', ')}</div>` : '';
     chrome += `${src}<div class="mst-foot"><span class="mst-left">${logo}${left}</span><span class="foot">${i + 1} / ${n}</span></div>`;
   }

@@ -59,10 +59,10 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
   const th = SERIES[theme] ? theme : 'clean', brand = deck.brand || {}, bc = brandColors(th, brand.accent);
   const C = { ...THEME_PPT[th], bg: h6(bc.bg), accent: h6(bc.accent), soft: h6(bc.soft) };
   const F = 'Malgun Gothic', L = 'ko-KR', dens = deck.style === 'report' ? 0.8 : 1;
-  const p = new PptxGenJS(); p.layout = 'LAYOUT_WIDE'; p.title = deck.title || ''; p.company = brand.org || ''; p.author = deck.team || '';
+  const p = new PptxGenJS(); p.layout = 'LAYOUT_WIDE'; p.title = deck.title || ''; p.author = deck.team || '';
   const W = 13.333, X = 0.83, CW = W - 2 * X, T = 2.0, FOOT_Y = 7.08;
   const logo = okImg(brand.logo) ? brand.logo : null, logoSz = logo ? await imgSize(logo) : null;
-  const footText = [brand.org, brand.label, brand.date].filter(Boolean).join('  ·  ');
+  const footText = [brand.org, brand.date].filter(Boolean).join('  ·  ');
   // 슬라이드 마스터: 제목 자리표시자 + 꼬리말(로고·조직·보안등급·날짜) + 쪽 번호. PowerPoint에서 디자인을 바꿔도 제목 구조가 유지됨
   const footObjs = [{ line: { x: X, y: FOOT_Y - 0.08, w: CW, h: 0, line: { color: C.line, width: 0.75 } } }];
   let fx = X;

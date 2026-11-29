@@ -43,8 +43,6 @@ export async function run(h) {
     const src = h.AI.buildSources(files);
     check('자료 묶음에 README', src.body.includes('정확도 96.1%'));
     check('그림 순서: 스캔 먼저', src.images[0]?.scan === true, src.images.map(i => i.path).join(','));
-    const masked = h.AI.buildSources([{ path: 'a.md', kind: 'doc', text: '연락처 hong@univ.ac.kr 010-1234-5678 정확도 96.1%' }], { mask: true }).body;
-    check('개인정보 가리기', masked.includes('[이메일]') && masked.includes('[전화번호]') && masked.includes('96.1%') && !masked.includes('hong@'));
     const outline = h.AI.codeOutline('import os\n# 탐색 깊이\nDEPTH = 3\ndef search(board):\n    """알파베타 탐색"""\n    return 0\nclass Engine:\n    pass');
     check('코드 구조 요약', /def search/.test(outline) && /알파베타/.test(outline) && /class Engine/.test(outline) && /DEPTH = 3/.test(outline) && !/import os/.test(outline));
     const types = Object.keys(h.AI.TYPES);
@@ -82,9 +80,9 @@ export async function run(h) {
     const tc = idx('two-col'), twoHtml = slideHTML(deck, deck.slides[tc], tc, N, {});
     check('마스터: 섹션 진행·꼬리말·출처·시사점', twoHtml.includes('mst-nav') && /class="on">주제선정 이유/.test(twoHtml) && twoHtml.includes('예시대학교') && twoHtml.includes('출처: README.md') && twoHtml.includes('class="takeaway'));
     check('표지: 강조색 면과 메타', slideHTML(deck, deck.slides[0], 0, N, {}).includes('cover-art') && slideHTML(deck, deck.slides[0], 0, N, {}).includes('2026.11.30'));
-    const bd = { ...deck, brand: { ...deck.brand, accent: '#ffd400', label: '대외비', logo: 'data:image/png;base64,iVBORw0KGgo=' } };
+    const bd = { ...deck, brand: { ...deck.brand, accent: '#ffd400', logo: 'data:image/png;base64,iVBORw0KGgo=' } };
     const bc = brandColors('clean', '#ffd400'), bh = slideHTML(bd, deck.slides[tc], tc, N, {});
-    check('브랜드: 강조색 대비 보정·보안등급·로고', contrast(bc.accent, '#ffffff') >= 3.2 && bh.includes(`--s-accent:${bc.accent}`) && bh.includes('<b>대외비</b>') && bh.includes('mst-logo'));
+    check('브랜드: 강조색 대비 보정·로고', contrast(bc.accent, '#ffffff') >= 3.2 && bh.includes(`--s-accent:${bc.accent}`) && bh.includes('mst-logo'));
     const tbl = slideHTML(deck, { layout: 'table', title: 't', table: { head: ['항목', '값'], rows: [['a', '12%'], ['b', '3,400건']] } }, 0, 1, {});
     check('표: 숫자 열 오른쪽 정렬', (tbl.match(/class="num"/g) || []).length === 3);
     const host = document.createElement('div'); host.innerHTML = slideHTML(deck, deck.slides[tc], tc, N, { theme: 'clean' }); document.body.append(host);
@@ -128,7 +126,7 @@ export async function run(h) {
     frame.remove();
 
     /* 6. PPTX */
-    const p = await buildPptx({ ...deck, brand: { ...deck.brand, label: '대외비' } }, 'clean', () => null);
+    const p = await buildPptx(deck, 'clean', () => null);
     const pb = await p.write({ outputType: 'blob' });
     const z = await JSZip.loadAsync(pb);
     const names = Object.keys(z.files);
@@ -141,7 +139,7 @@ export async function run(h) {
     check('PPTX 제목 자리표시자', /<p:ph[^>]*type="title"/.test(s3));
     const layouts = names.filter(n => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(n));
     const layoutXml = (await Promise.all(layouts.map(n => z.file(n).async('string')))).join('');
-    check('PPTX 슬라이드 마스터·꼬리말', layouts.length >= 2 && layoutXml.includes('예시대학교') && layoutXml.includes('대외비'));
+    check('PPTX 슬라이드 마스터·꼬리말', layouts.length >= 2 && layoutXml.includes('예시대학교'));
     check('PPTX 출처·시사점', s3.includes('출처: README.md') && s3.includes('시사점'));
 
     /* 7. Claude API 스트리밍 (가짜 서버) */
@@ -169,8 +167,6 @@ export async function run(h) {
       const txt = await h.AI.callClaude({ key: 'sk-test', model: 'claude-sonnet-5-5', system: 'S', content, onText: () => seen++ });
       check('스트리밍 조립(한글 바이트 경계)', txt === demoText && seen > 10, `${txt.length}/${demoText.length}`);
       check('요청 형식', captured.body.stream === true && captured.body.model === 'claude-sonnet-5-5' && captured.body.messages[0].content.some(c => c.type === 'image') && captured.headers['anthropic-dangerous-direct-browser-access'] === 'true');
-      await h.AI.callClaude({ key: 'k', model: 'm', system: 'S', content, base: 'https://llm.example.internal/' });
-      check('사내 게이트웨이 주소', captured.url === 'https://llm.example.internal/v1/messages');
       mockMode = 'cut';
       let cutErr = null; try { await h.AI.callClaude({ key: 'k', model: 'm', system: 'S', content }); } catch (e) { cutErr = e; }
       check('잘린 응답 감지', !!cutErr && /잘렸/.test(cutErr.message) && cutErr.partial?.length > 0);
@@ -179,12 +175,9 @@ export async function run(h) {
       check('잘못된 키 안내', !!authErr && /API 키/.test(authErr.message), authErr?.message);
       mockMode = 'ok';
 
-      /* 8. 화면 흐름: API 모드 버튼 → 보내기 전 확인 → 편집기 */
+      /* 8. 화면 흐름: API 모드 버튼 → 편집기 */
       localStorage.setItem('ss.mode', 'api'); sessionStorage.setItem('ss.key', 'sk-test');
       h.state.files = files; $('#req').value = '- 발표내용: 주제선정 이유, 관련연구'; $('#outlineFirst').checked = false; toStep1(); $('#go').click();
-      const asked = await until(() => $('#sendCheck').open, 3000);
-      check('보내기 전 확인 창', asked && /글자/.test($('#sendSummary').textContent) && $('#sendPreview').textContent.length > 100);
-      $('#sendNoAsk').checked = true; $('#sendOk').click();
       const ok1 = await until(() => !$('#step3').hidden);
       check('API 모드: 만들기 → 편집기', ok1 && $('#thumbs').children.length === N, $('#progLog')?.textContent);
       check('편집기 요구사항 체크', $('#reqCheck').children.length === 5 && /채워야 할 것/.test($('#gaps').textContent) && /요구사항 5\/5/.test($('#reqSum').textContent));
@@ -196,7 +189,7 @@ export async function run(h) {
       /* 9. 채팅 모드: 프롬프트 창 → 실패해도 내용 유지 → 붙여넣기 → 편집기 */
       localStorage.setItem('ss.mode', 'chat'); toStep1(); $('#go').click();
       const dlgOpen = await until(() => $('#relay').open, 3000);
-      check('채팅 모드: 프롬프트 창', dlgOpen && /\d/.test($('#relaySize').textContent) && !$('#relayZip').hidden);
+      check('채팅 모드: 프롬프트 창·채팅 열기 버튼', dlgOpen && /\d/.test($('#relaySize').textContent) && !$('#relayZip').hidden && !!$('#relayClaude') && !!$('#relayGpt'));
       $('#relayPaste').value = '죄송하지만 만들 수 없어요'; $('#relayOk').click();
       await until(() => !$('#relayErr').hidden, 2000);
       check('잘못된 답: 창과 내용 유지 + 안내', $('#relay').open && $('#relayPaste').value.includes('죄송') && /JSON/.test($('#relayErr').textContent));
@@ -250,19 +243,62 @@ export async function run(h) {
       $('#versionsBtn').click(); $('#verName').value = '팀장 검토 전'; $('#verSave').click();
       check('버전 저장', /팀장 검토 전/.test($('#verList').textContent));
       $('#versionsDlg').close();
-      $('#brandBtn').click(); $('#bOrg').value = '테스트전자 전략팀'; $('#bOrg').dispatchEvent(new Event('input')); $('#bLabel').value = '대외비'; $('#bLabel').dispatchEvent(new Event('change'));
+      $('#brandBtn').click(); $('#bOrg').value = '테스트대학교 3조'; $('#bOrg').dispatchEvent(new Event('input'));
       $('#brandDlg').close();
       $('#thumbs li[data-i="2"]').click();
-      check('브랜드 적용', /테스트전자 전략팀/.test($('#slideWrap').textContent) && /대외비/.test($('#slideWrap').textContent));
+      check('브랜드 적용', /테스트대학교 3조/.test($('#slideWrap').textContent));
+
+      /* 11-2b. 편의 기능: 레이아웃 바꾸기(AI 없이)·목록 편집·그림 끌어놓기/붙여넣기·순서 바꾸기·다시 실행 */
+      const S = () => h.state.deck.slides;
+      $('#thumbs li[data-i="2"]').click();                         // 비교(two-col) 장
+      const before2 = JSON.stringify([...S()[2].left.items, ...S()[2].right.items]);
+      const ls = $('#layoutSel'); ls.value = 'flow'; ls.dispatchEvent(new Event('change'));
+      check('레이아웃 바꾸기: 비교 → 흐름도 (글 유지)', S()[2].layout === 'flow' && S()[2].steps.length === 6 && S()[2].steps.some(x => x.label.includes('빈칸')));
+      ls.value = 'two-col'; ls.dispatchEvent(new Event('change'));
+      check('레이아웃 바꾸기: 다시 비교로', S()[2].layout === 'two-col' && S()[2].left.items.length + S()[2].right.items.length === 6);
+      ls.value = 'metrics'; ls.dispatchEvent(new Event('change'));
+      check('레이아웃 바꾸기: 수치로 (숫자 뽑기)', S()[2].layout === 'metrics' && S()[2].metrics.length === 4 && S()[2].metrics.some(m => /^\d/.test(m.value)));
+      $('#undo').click(); $('#undo').click(); $('#undo').click();
+      check('되돌리기 3번 → 원래 비교 장', S()[2].layout === 'two-col' && JSON.stringify([...S()[2].left.items, ...S()[2].right.items]) === before2);
+      $('#redoBtn').click();
+      check('다시 실행', S()[2].layout === 'flow');
+      $('#undo').click();
+      const fiE = S().findIndex(x => x.layout === 'flow' && x.bullets?.length);
+      $(`#thumbs li[data-i="${fiE}"]`).click();
+      const nb = S()[fiE].bullets.length, li0 = $('#slideWrap [data-k="bullets.0"]');
+      li0.focus(); li0.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      check('목록: Enter로 항목 추가', S()[fiE].bullets.length === nb + 1 && S()[fiE].bullets[1] === '' && document.activeElement?.dataset.k === 'bullets.1');
+      check('내보낼 때 빈 항목 정리', h.deckOut().slides[fiE].bullets.length === nb);
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+      check('목록: 빈 항목에서 Backspace로 삭제', S()[fiE].bullets.length === nb);
+      const cv = document.createElement('canvas'); cv.width = 40; cv.height = 24; const g2 = cv.getContext('2d'); g2.fillStyle = '#3b5bfd'; g2.fillRect(0, 0, 40, 24);
+      const pngB = await new Promise(r => cv.toBlob(r, 'image/png'));
+      const dtI = new DataTransfer(); dtI.items.add(new File([pngB], 'drop.png', { type: 'image/png' }));
+      $('#thumbs li[data-i="1"]').click();
+      $('#slideWrap').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtI }));
+      await until(() => S()[1].layout === 'image', 3000);
+      check('그림 끌어다 놓기 → 이 장 그림', S()[1].layout === 'image' && !!h.assetFor(S()[1].image) && !!$('#slideWrap img'));
+      const dtP = new DataTransfer(); dtP.items.add(new File([pngB], 'image.png', { type: 'image/png' }));
+      $('#thumbs li[data-i="3"]').click();
+      document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dtP }));
+      await until(() => S()[3].layout === 'image', 3000);
+      check('Ctrl+V 그림 붙여넣기', S()[3].layout === 'image' && /붙여넣은그림/.test(S()[3].image));
+      const t1 = S()[1].title, liA = $('#thumbs li[data-i="1"]'), liB = $('#thumbs li[data-i="4"]'), dtM = new DataTransfer();
+      liA.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dtM }));
+      const rB = liB.getBoundingClientRect();
+      liB.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dtM, clientY: rB.bottom - 2, clientX: rB.left + 5 }));
+      liB.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtM, clientY: rB.bottom - 2, clientX: rB.left + 5 }));
+      check('목록 끌어서 순서 바꾸기', S()[4].title === t1 && h.state.cur === 4, `${S().map(x => x.title).join('|').slice(0, 120)}`);
 
       /* 11-3. 리허설: 가짜 시계로 장별 시간 기록 → 목록 표시 → AI로 반영 */
+      const sec2 = h.state.deck.slides[1].seconds;
       const realNow = Date.now; let fake = realNow(); Date.now = () => fake;
       try {
         $('#rehearse').click();
         const pkey = k => window.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
         check('리허설: 타이머 표시', !!document.querySelector('.player') && !document.querySelector('.pl-hud').hidden);
         fake += 15000; pkey('ArrowRight');           // 1장 15초
-        fake += 70000;                               // 2장 70초 (목차, 계획 8초)
+        fake += 70000;                               // 2장 70초
         pkey('r');
         const rows = document.querySelectorAll('.pl-report tr').length;
         check('R: 리허설 결과 표', rows === h.state.deck.slides.length + 1 && document.querySelector('.pl-report tr.late'), `${rows}`);
@@ -276,11 +312,12 @@ export async function run(h) {
       window.fetch = mockApi(JSON.stringify(await (await fetch('demo.json')).json()));
       rhChip?.click();
       await until(() => captured?.body?.messages?.[0]?.content?.[0]?.text?.includes('실제 리허설'));
-      check('리허설 시간을 AI에 전달', /2장 계획 8 \/ 실제 70/.test(captured.body.messages[0].content[0].text));
+      check('리허설 시간을 AI에 전달', new RegExp(`2장 계획 ${sec2} / 실제 70`).test(captured.body.messages[0].content[0].text), captured.body.messages[0].content[0].text.slice(0, 120));
       await until(() => !$('#deckGo').disabled && !document.querySelector('#deckChips button:disabled'));
 
       /* 12. 고스트 덱: 목차 먼저 → 편집 → 본문 */
       window.fetch = mockApi(JSON.stringify({ type: 'capstone_mid', title: 'T', requirements: [{ item: '주제선정 이유', covered: true }], outline: [{ kicker: '주제선정 이유', title: '헤드라인 하나', layout: 'two-col', seconds: 40 }, { kicker: '관련연구', title: '헤드라인 둘', layout: 'table', seconds: 40 }] }));
+      check('마지막 설정 기억', (() => { $('[data-t=report]').click(); const pr = JSON.parse(localStorage.getItem('ss.prefs') || '{}'); $('[data-t=capstone_mid]').click(); $('#outlineFirst').checked = true; return pr.type === 'report' && pr.style === 'report'; })());
       $('#outlineFirst').checked = true; toStep1(); $('#go').click();
       const ok6 = await until(() => !$('#stepOutline').hidden);
       check('고스트 덱 화면', ok6 && $('#olRows').children.length === 2);
@@ -335,7 +372,7 @@ export async function run(h) {
     /* 16. 악성 문자열이 HTML로 실행되지 않음 (AI 응답·남의 프로젝트 파일 대비) */
     const X = '<img src=x onerror="window.__xss=1">';
     const evil = h.normalize({ title: X, theme: '"><img src=x onerror="window.__xss=1">', requirements: [{ item: X, slides: [X], covered: false, note: X }], gaps: [X],
-      brand: { org: X, label: X, date: X, logo: '" onerror="window.__xss=1', accent: '"><img src=x onerror=1>' },
+      brand: { org: X, date: X, logo: '" onerror="window.__xss=1', accent: '"><img src=x onerror=1>' },
       assets: { 'a.png': '" onerror="window.__xss=1' },
       slides: [{ layout: 'image', kicker: X, title: X, image: 'a.png', bullets: [X], seconds: X, notes: X, sources: [X], takeaway: X },
         { layout: 'chart', kicker: X, title: X, chart: { labels: [X], series: [{ name: X, values: [1] }], unit: X, caption: X } },
