@@ -334,10 +334,8 @@ export async function run(h) {
       const rhChip = $('#deckChips [data-c="rh"]');
       check('리허설 반영 버튼', !!rhChip);
       window.fetch = mockApi(JSON.stringify(await (await fetch('demo.json')).json()));
-      const busyBefore = h.state.busy;
       $('#deckChips [data-c="rh"]')?.click();
       await until(() => captured?.body?.messages?.[0]?.content?.[0]?.text?.includes('실제 리허설'));
-      res.info.rhDebug = { busyBefore, toast: $('#toast').textContent, mode: localStorage.getItem('ss.mode') };
       check('리허설 시간을 AI에 전달', new RegExp(`2장 계획 ${sec2} / 실제 70`).test(captured.body.messages[0].content[0].text), captured.body.messages[0].content[0].text.slice(-260));
       await until(() => !$('#deckGo').disabled && !document.querySelector('#deckChips button:disabled'));
 
@@ -409,7 +407,15 @@ export async function run(h) {
     const chartTicks = slideHTML(stress, { layout: 'chart', title: 't', chart: { labels: ['a', 'b', 'c', 'd', 'e'], series: [{ name: 'x', values: [1, 2, 3, 4, 5] }, { name: 'y', values: [2, 3, 4, 5, 6] }, { name: 'z', values: [3, 4, 5, 6, 7] }] } }, 0, 1, {});
     check('값을 다 못 쓰는 차트는 눈금', chartTicks.includes('class="c-tick"'));
     const pptFit = await buildPptx(stress, 'clean', () => null, fits);
-    check('PPTX 맞춤 비율 적용', (await pptFit.write({ outputType: 'blob' })).size > 1000);
+    const pfb = await pptFit.write({ outputType: 'blob' });
+    check('PPTX 맞춤 비율 적용', pfb.size > 1000);
+    // 긴 제목: 글자를 줄이고 본문은 제목 아래에서 시작 (pptxgenjs가 자리표시자 크기를 마스터 값으로 덮어쓰지 않게)
+    const pz = await JSZip.loadAsync(pfb), px2 = await pz.file('ppt/slides/slide2.xml').async('string'), px6 = await pz.file('ppt/slides/slide6.xml').async('string');
+    const phSz = x => +((x.match(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*type="title"(?:(?!<\/p:sp>)[\s\S])*?sz="(\d+)"/) || [])[1] || 0);
+    const bodyY = +((px2.match(/<a:off x="\d+" y="(\d+)"\/>(?:(?!<\/p:sp>)[\s\S])*?2025년/) || [])[1] || 0) / 914400;
+    const tl = h.normalize(await (await fetch('demo.json')).json()), tlz = await JSZip.loadAsync(await (await buildPptx(tl, 'clean', () => null)).write({ outputType: 'blob' }));
+    const shortSz = phSz(await tlz.file('ppt/slides/slide3.xml').async('string'));
+    check('PPTX 긴 제목은 작게, 본문은 그 아래', phSz(px2) > 0 && phSz(px2) < 2800 && shortSz === 2800 && phSz(px6) <= 2500 && bodyY >= 1.95, JSON.stringify({ long: phSz(px2), short: shortSz, s6: phSz(px6), bodyY }));
 
     /* 16. 악성 문자열이 HTML로 실행되지 않음 (AI 응답·남의 프로젝트 파일 대비) */
     const X = '<img src=x onerror="window.__xss=1">';

@@ -42,6 +42,17 @@ export function exportScript(deck) {
 }
 
 /* ---------- PPTX ---------- */
+// 글자 폭(em, 맑은 고딕 굵게 기준으로 넉넉히)과 단어 단위 줄바꿈 줄 수
+const chW = ch => (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af\u4e00-\u9fff]/.test(ch) ? 1.08 : ch === ' ' ? 0.34 : /[A-Z0-9%]/.test(ch) ? 0.66 : 0.56);
+const wrapLines = (text, maxEm) => {
+  let lines = 1, cur = 0;
+  for (const w of String(text).split(/\s+/).filter(Boolean)) {
+    const ww = [...w].reduce((a, ch) => a + chW(ch), 0);
+    if (cur && cur + 0.34 + ww > maxEm) { lines++; cur = ww; } else cur += (cur ? 0.34 : 0) + ww;
+    while (cur > maxEm) { lines++; cur -= maxEm; }
+  }
+  return lines;
+};
 const THEME_PPT = {
   clean: { fg: '15181E', muted: '5F6672', panel: 'F4F5F7', line: 'E3E6EC', mute: 'C3C8D2' },
   midnight: { fg: 'EEF1F7', muted: 'A3ACBE', panel: '171D2B', line: '2A3348', mute: '3A4560' },
@@ -60,7 +71,7 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
   const C = { ...THEME_PPT[th], bg: h6(bc.bg), accent: h6(bc.accent), soft: h6(bc.soft) };
   const F = 'Malgun Gothic', L = 'ko-KR', dens = deck.style === 'report' ? 0.8 : 1;
   const p = new PptxGenJS(); p.layout = 'LAYOUT_WIDE'; p.title = deck.title || ''; p.author = deck.team || '';
-  const W = 13.333, X = 0.83, CW = W - 2 * X, T = 2.0, FOOT_Y = 7.08;
+  const W = 13.333, X = 0.83, CW = W - 2 * X, FOOT_Y = 7.08;
   const logo = okImg(brand.logo) ? brand.logo : null, logoSz = logo ? await imgSize(logo) : null;
   const footText = [brand.org, brand.date].filter(Boolean).join('  ·  ');
   // 슬라이드 마스터: 제목 자리표시자 + 꼬리말(로고·조직·보안등급·날짜) + 쪽 번호. PowerPoint에서 디자인을 바꿔도 제목 구조가 유지됨
@@ -70,7 +81,7 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
   if (footText) footObjs.push({ text: { text: footText, options: { x: fx, y: FOOT_Y - 0.02, w: 7, h: 0.28, fontFace: F, fontSize: 10, color: C.muted, margin: 0, lang: L } } });
   p.defineSlideMaster({
     title: 'SS_CONTENT', background: { color: C.bg },
-    objects: [...footObjs, { placeholder: { options: { name: 'title', type: 'title', x: X, y: 0.92, w: CW, h: 1.0, fontFace: F, fontSize: 28, bold: true, color: C.fg, valign: 'top', margin: 0 }, text: '' } }],
+    objects: [...footObjs, { placeholder: { options: { name: 'title', type: 'title', x: X, y: 0.88, w: CW, h: 1.2, fontFace: F, fontSize: 28, bold: true, color: C.fg, align: 'left', valign: 'top', margin: 0 }, text: '' } }],
     slideNumber: { x: W - X - 1.2, y: FOOT_Y - 0.02, w: 1.2, h: 0.28, fontFace: F, fontSize: 10, color: C.muted, align: 'right' },
   });
   p.defineSlideMaster({ title: 'SS_PLAIN', background: { color: C.bg }, objects: [] });
@@ -86,7 +97,12 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
     const txt = (t, o) => sl.addText(String(t ?? ''), { fontFace: F, color: C.fg, margin: 0, valign: 'top', lang: L, ...o });
     const bullets = (arr, o) => arr?.length && sl.addText(arr.map(b => ({ text: String(b), options: { bullet: { code: '25AA' }, paraSpaceAfter: 12 } })), { fontFace: F, color: C.fg, fontSize: bs(20), valign: 'top', margin: 0, lang: L, ...o });
     const kick = () => s.kicker && txt(s.kicker, { x: X, y: 0.55, w: CW * 0.6, h: 0.32, fontSize: 13, bold: true, color: s.layout === 'section' ? 'FFFFFF' : C.accent });
-    const title = (fallback = '') => { kick(); sl.addText(String(s.title || fallback), { placeholder: 'title', fontFace: F, fontSize: ts(28), bold: true, color: C.fg, lang: L }); };
+    // 제목: 단어 단위로 줄바꿈해 보고(한글은 단어째 넘어감) 크기·줄 수를 정한 뒤 본문을 그 아래에서 시작
+    // 28pt에 한 줄 → 25pt에 두 줄 이내 → 22pt 순으로 고름. 실제 PowerPoint 렌더와 비교해 줄 폭은 90%로 잡음
+    const tStr = String(s.title || ''), tFit = z => wrapLines(tStr, (CW * 72 * 0.9) / z);
+    const tSize = tFit(ts(28)) <= 1 ? ts(28) : tFit(ts(25)) <= 2 ? ts(25) : ts(22), tLines = tFit(tSize);
+    const T = Math.max(2.0, 0.88 + (tLines * tSize * 1.22) / 72 + 0.32);
+    const title = (fallback = '') => { kick(); sl.addText([{ text: String(s.title || fallback), options: { fontSize: tSize } }], { placeholder: 'title', fontFace: F, bold: true, color: C.fg, align: 'left', lang: L }); }; // 자리표시자는 마스터 옵션이 덮어쓰므로 글자 크기는 조각(run)에 지정
     const valRuns = (v, size, color = C.fg) => { const x = splitValue(v); return [{ text: x.pre + x.num, options: { fontSize: size, bold: true, color } }, { text: x.unit ? ' ' + x.unit : '', options: { fontSize: Math.round(size * 0.42), bold: true, color: C.muted } }]; };
     // 본문 영역 아래쪽: 시사점·출처 자리를 뺀 높이
     const srcs = (s.sources || []).filter(x => x && !/\.(py|js|mjs|ts|tsx|jsx|java|kt|c|cc|cpp|h|hpp|cs|go|rs|rb|php|swift|sh|ipynb|html?|css|json|ya?ml|toml)$/i.test(String(x).trim()));
@@ -146,8 +162,8 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
         }); break;
       }
       case 'two-col':
-        title(); ['left', 'right'].forEach((c, j) => {
-          const x = X + j * (CW / 2 + 0.17), w = CW / 2 - 0.17, hh = Math.min(H, 0.95 + 0.52 * Math.max(1, (s[c]?.items || []).length) + 0.3);
+        title(); const nMax = Math.max(1, (s.left?.items || []).length, (s.right?.items || []).length); ['left', 'right'].forEach((c, j) => {
+          const x = X + j * (CW / 2 + 0.17), w = CW / 2 - 0.17, hh = Math.min(H, 0.95 + 0.52 * nMax + 0.3);
           sl.addShape(p.ShapeType.roundRect, { x, y: T, w, h: hh, fill: { color: j ? C.soft : C.panel }, rectRadius: 0.12, line: { color: j ? C.soft : C.line, width: 0.75 } });
           const hasI = s[c]?.icon && icoImg(sl, s[c].icon, x + 0.32, T + 0.3, 0.3, j ? C.accent : C.muted);
           txt(s[c]?.heading, { x: x + 0.32 + (hasI ? 0.42 : 0), y: T + 0.28, w: w - 0.64, h: 0.4, fontSize: fs(17), bold: true, color: j ? C.accent : C.fg });
@@ -190,7 +206,8 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
       }
       case 'stat': {
         title(); const st = s.stat || { value: s.metrics?.[0]?.value || '', label: s.metrics?.[0]?.label || s.bullets?.[0] || '' };
-        sl.addText(valRuns(st.value, fs(130), C.accent), { x: X, y: T, w: 6.2, h: Math.min(2.6, H), fontFace: F, valign: 'middle', margin: 0, lang: L });
+        const sv = splitValue(st.value), vlen = (sv.pre + sv.num).length + (sv.unit ? sv.unit.length * 0.45 : 0);
+        sl.addText(valRuns(st.value, fs(Math.min(130, Math.floor((6.2 * 72) / Math.max(1, vlen * 0.62)))), C.accent), { x: X, y: T, w: 6.2, h: Math.min(2.6, H), fontFace: F, valign: 'middle', margin: 0, lang: L, fit: 'shrink' });
         txt(st.label, { x: X + 6.5, y: T + 0.4, w: CW - 6.5, h: 1.6, fontSize: fs(22), bold: true, valign: 'middle' });
         if (st.note) txt(st.note, { x: X + 6.5, y: T + 2.05, w: CW - 6.5, h: 0.5, fontSize: 12, color: C.muted });
         break;
@@ -202,11 +219,12 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
         sl.addShape(p.ShapeType.line, { x: px, y: py + ph, w: pw, h: 0, line: { color: C.mute, width: 1.5 } });
         sl.addShape(p.ShapeType.line, { x: px + pw / 2, y: py, w: 0, h: ph, line: { color: C.line, width: 0.75 } });
         sl.addShape(p.ShapeType.line, { x: px, y: py + ph / 2, w: pw, h: 0, line: { color: C.line, width: 0.75 } });
-        [[0.75, 0.25], [0.25, 0.25], [0.25, 0.75], [0.75, 0.75]].forEach(([qx, qy], j) => mx.q?.[j] && txt(mx.q[j], { x: px + pw * qx - 1.6, y: py + ph * qy - 0.18, w: 3.2, h: 0.36, fontSize: 12, color: C.muted, align: 'center', valign: 'middle' }));
+        [[1, 0, 'right'], [0, 0, 'left'], [0, 1, 'left'], [1, 1, 'right']].forEach(([qx, qy, al], j) => mx.q?.[j] && txt(mx.q[j], { x: qx ? px + pw - 3.3 : px + 0.12, y: qy ? py + ph - 0.42 : py + 0.08, w: 3.2, h: 0.32, fontSize: 11, color: C.muted, align: al, valign: 'middle' }));
         (mx.points || []).forEach(pt => {
           const x = px + pw * (0.06 + 0.88 * Math.max(0, Math.min(1, +pt.x || 0))), y = py + ph * (1 - (0.08 + 0.84 * Math.max(0, Math.min(1, +pt.y || 0)))), r = pt.us ? 0.13 : 0.09, flip = (x - px) / pw > 0.62;
           sl.addShape(p.ShapeType.ellipse, { x: x - r, y: y - r, w: r * 2, h: r * 2, fill: { color: pt.us ? C.accent : C.mute }, line: { color: C.bg, width: 1.5 } });
-          txt(pt.label, { x: flip ? x - 3.1 : x + 0.2, y: y - 0.18, w: 2.9, h: 0.36, fontSize: pt.us ? 15 : 12, bold: true, color: pt.us ? C.accent : C.fg, align: flip ? 'right' : 'left', valign: 'middle' });
+          const lw = Math.min(3.2, 0.25 + [...String(pt.label || '')].length * (pt.us ? 0.2 : 0.16));
+          txt(pt.label, { x: flip ? x - 0.2 - lw : x + 0.2, y: y - 0.18, w: lw, h: 0.36, fontSize: pt.us ? 15 : 12, bold: true, color: pt.us ? C.accent : C.fg, align: flip ? 'right' : 'left', valign: 'middle', fill: { color: C.bg } });
         });
         txt(mx.x?.low || '', { x: px, y: py + ph + 0.06, w: 1.5, h: 0.3, fontSize: 11, color: C.muted });
         txt(`${mx.x?.label || ''} →`, { x: px + pw / 2 - 2, y: py + ph + 0.06, w: 4, h: 0.3, fontSize: 13, bold: true, align: 'center' });
@@ -246,7 +264,7 @@ export async function buildPptx(deck, theme, assetFor, fits = []) {
           const unit = c.unit ? `"${String(c.unit).replace(/"/g, '')}"` : '', few = labels.length * data.length <= 12, horiz = c.type !== 'line' && (c.type === 'hbar' || (labels.length >= 7 && data.length <= 2));
           sl.addChart(c.type === 'line' ? p.ChartType.line : p.ChartType.bar, data, {
             x: X, y: T, w: CW, h: H - capH, barDir: horiz ? 'bar' : 'col', barGapWidthPct: data.length > 1 ? 60 : 90,
-            chartColors: data.length === 2 ? [C.accent, tint] : [C.accent, ...(SERIES[th] || SERIES.clean).slice(1).map(h6)],
+            chartColors: data.length === 1 && c.type !== 'line' ? labels.map((_, j) => (!Number.isInteger(c.highlight) || c.highlight < 0 || c.highlight === j ? C.accent : C.mute)) : data.length === 2 ? [C.accent, tint] : [C.accent, ...(SERIES[th] || SERIES.clean).slice(1).map(h6)],
             showValue: few || horiz, dataLabelColor: C.fg, dataLabelFontSize: 12, dataLabelFormatCode: `${ints ? '#,##0' : '#,##0.0#'}${unit}`, dataLabelPosition: c.type === 'line' ? 't' : 'outEnd',
             catAxisLabelColor: C.muted, catAxisLabelFontSize: 13, catAxisLabelFontFace: F, catAxisLineShow: true, catAxisOrientation: horiz ? 'maxMin' : 'minMax',
             valAxisHidden: few || horiz, valAxisLabelColor: C.muted, valAxisLabelFontSize: 11, valGridLine: few || horiz ? { style: 'none' } : { color: C.line, size: 0.5 },

@@ -67,6 +67,9 @@ for (const t of tasks) {
     const [, out, wait = '600'] = t.split('|'); await sleep(+wait);
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(out, Buffer.from(shot.result.data, 'base64')); console.log('snap', out);
+  } else if (t.startsWith('evalfile|')) { // 평가 결과(base64)를 파일로 저장
+    const [, out, ...rest] = t.split('|'); const v = await evaluate(rest.join('|'));
+    if (typeof v !== 'string') { console.log('evalfile failed', v); } else { writeFileSync(out, Buffer.from(v, 'base64')); console.log('saved', out); }
   } else if (t.startsWith('eval:')) {
     console.log('eval', JSON.stringify(await evaluate(t.slice(5))));
   }

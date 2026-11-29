@@ -159,8 +159,8 @@
 .mx-ytitle{font-size:18px;font-weight:700;color:var(--s-fg);display:flex;gap:12px;align-items:baseline}
 .mx-ytitle small{font-size:14px;font-weight:400;color:var(--s-muted)}
 .mx-plot{position:relative;border-left:2px solid var(--s-axis);border-bottom:2px solid var(--s-axis);background:linear-gradient(var(--s-line),var(--s-line)) 50% 0/1px 100% no-repeat,linear-gradient(var(--s-line),var(--s-line)) 0 50%/100% 1px no-repeat;min-height:220px}
-.mx-q{position:absolute;font-size:18px;color:var(--s-muted);opacity:.75;transform:translate(-50%,-50%);white-space:nowrap}
-.mx-q.q1{left:75%;top:25%}.mx-q.q2{left:25%;top:25%}.mx-q.q3{left:25%;top:75%}.mx-q.q4{left:75%;top:75%}
+.mx-q{position:absolute;font-size:16px;color:var(--s-muted);white-space:nowrap;padding:8px 12px}
+.mx-q.q1{right:0;top:0}.mx-q.q2{left:0;top:0}.mx-q.q3{left:0;bottom:0}.mx-q.q4{right:0;bottom:0}
 .mx-pt{position:absolute;display:flex;align-items:center;gap:10px;transform:translate(-9px,-50%);white-space:nowrap;z-index:1}
 .mx-pt.flip{flex-direction:row-reverse;transform:translate(calc(-100% + 9px),-50%)}
 .mx-pt i{width:18px;height:18px;border-radius:50%;background:var(--s-mute-mark);flex:none;box-shadow:0 0 0 3px var(--s-bg)}

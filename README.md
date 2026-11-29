@@ -56,4 +56,6 @@ ZIP(윈도우 한글 파일명 포함) · PDF(스캔본은 페이지를 그림�
 - `export.js`: HTML·PPTX·대본 내보내기
 
 테스트: `python -m http.server 8765` 후 `node test/run.mjs http://127.0.0.1:8765 selftest`
+
+PPTX 눈 검수(Windows + PowerPoint): 내보낸 `.pptx`를 한 폴더에 두고 `powershell -File test/pptx-render.ps1 -Dir <폴더>` → 장마다 PNG
 (자료 읽기·프롬프트·해석·렌더·플레이어·내보내기, 가짜 API로 생성·고스트 덱·수정·리뷰·리허설 흐름까지 126개 항목. 테스트 자료는 `python test/make_fixtures.py`로 다시 만듦)
