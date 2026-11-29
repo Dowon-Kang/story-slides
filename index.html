@@ -3,87 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STORY → SLIDES · 자료만 넣으면 발표자료</title>
+<title>STORY → SLIDES · 자료를 넣으면 발표가 됩니다</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%233b5bfd%27/%3E%3Cpath d=%27M9 11h14M9 16h9M9 21h11%27 stroke=%27white%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="deck.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="./">STORY → SLIDES</a>
   <nav class="steps" aria-label="진행 단계">
-    <span data-step="1" class="on">1 자료</span>
-    <span data-step="2">2 분석</span>
-    <span data-step="3">3 검토·수정</span>
-    <span data-step="4">4 내보내기</span>
+    <span data-step="1" class="on">1 자료·형식</span>
+    <span data-step="2">2 AI 설계</span>
+    <span data-step="3">3 다듬기</span>
+    <span data-step="4">4 발표·내보내기</span>
   </nav>
-  <button class="ghost" id="openSettings">⚙ 설정</button>
+  <button class="ghost" id="openSettings">⚙ AI 설정</button>
 </header>
 
 <!-- STEP 1 -->
 <main id="step1" class="view">
   <section class="hero">
-    <h1>자료를 넣으면, 발표자료가 나옵니다</h1>
-    <p>프로젝트 폴더 ZIP·보고서·코드·실험 그래프를 넣고 과제 요구사항만 붙여 넣으세요. AI가 자료를 읽고 요구 항목에 맞춰 슬라이드·대본·시간 배분까지 짭니다.</p>
+    <h1>자료를 넣으면, 발표가 됩니다</h1>
+    <p>프로젝트 ZIP, 보고서, 코드, 실험 그래프, 과제 공지까지 그대로 넣으세요. 무슨 발표인지 고르면 그 형식에 맞춰 AI가 슬라이드·모션·대본·시간 배분을 짜고, 심사위원처럼 검토까지 해 줍니다.</p>
   </section>
 
   <section class="card">
-    <h2>① 자료 넣기</h2>
+    <h2>① 자료 넣기 <small>ZIP 안의 문서·그림까지 전부 읽어요</small></h2>
     <label id="drop" class="drop" tabindex="0">
       <input id="fileInput" type="file" multiple hidden>
-      <strong>ZIP 또는 파일을 끌어다 놓기</strong>
-      <span>ZIP · PDF · DOCX · PPTX · MD/TXT · 코드 · ipynb · CSV · 이미지(PNG/JPG)</span>
+      <strong>ZIP·파일을 끌어다 놓거나 클릭</strong>
+      <span>ZIP · PDF(스캔본 포함) · HWP · HWPX · DOCX · PPTX(노트 포함) · XLSX · MD/TXT · 코드 · ipynb · CSV · 이미지</span>
+      <span class="sub2">보고서 속 그림, 노트북 출력 그래프도 꺼내서 슬라이드에 씁니다 · 파일은 서버로 가지 않아요</span>
     </label>
+    <div class="row"><button class="ghost small" id="pickFolder" type="button">📁 폴더 통째로 넣기</button><input id="folderInput" type="file" webkitdirectory multiple hidden><span id="readStatus" class="fine"></span></div>
+    <div id="fileSummary" class="summary-line" hidden></div>
     <div id="fileList" class="files"></div>
   </section>
 
   <section class="card">
-    <h2>② 무슨 발표인가요?</h2>
-    <div class="presets" id="presets"></div>
-    <textarea id="req" rows="6" placeholder="과제 공지·요구사항을 그대로 붙여 넣으세요. 예)
+    <h2>② 무슨 발표인가요? <small>형식에 따라 목차·시각화·심사 관점이 달라져요</small></h2>
+    <div class="types" id="types"></div>
+    <div class="req-head">
+      <label for="req">과제 공지·요구사항 <small>(있으면 이 항목 순서가 목차가 됩니다)</small></label>
+      <button class="ghost small" id="noticeBtn" type="button">📎 공지 파일에서 불러오기</button>
+      <input id="noticeInput" type="file" hidden>
+    </div>
+    <textarea id="req" rows="5" placeholder="과제 공지를 그대로 붙여 넣으세요. 예)
 - 발표시간: 팀별 5분 발표 + 5분 질의응답
 - 발표내용: 주제선정 이유, 관련연구, 전체시스템 구성, 현재까지의 구현결과, 향후 캡디2 연계사항"></textarea>
     <div class="row">
       <label>발표 시간 <input id="minutes" type="number" min="1" max="90" value="5"> 분</label>
-      <label>발표자/팀 <input id="team" placeholder="예) 3조 강도원 외 3명"></label>
+      <label>발표자/팀 <input id="team" placeholder="예) 3조 홍길동 외 3명"></label>
       <label>디자인
         <select id="theme">
           <option value="clean">Clean (밝은 기본)</option>
-          <option value="midnight">Midnight (어두운 무대용)</option>
+          <option value="midnight">Midnight (어두운 무대)</option>
           <option value="paper">Paper (따뜻한 학술)</option>
         </select>
       </label>
     </div>
   </section>
 
+  <section class="card">
+    <h2>③ AI 연결</h2>
+    <div class="modes" role="radiogroup">
+      <label class="mode"><input type="radio" name="mode" value="chat"><b>내 Claude·ChatGPT로</b><span>쓰던 채팅에 붙여넣고 결과를 다시 붙여넣기. 구독만 있으면 추가 비용 없음</span></label>
+      <label class="mode"><input type="radio" name="mode" value="api"><b>API 키로 자동</b><span>버튼 한 번에 끝. 수정·리뷰도 클릭만으로 (Anthropic API 키 필요)</span></label>
+    </div>
+  </section>
+
   <div class="actions">
     <button id="go" class="primary big">✨ 발표자료 만들기</button>
     <button id="demo" class="ghost">👀 예시 덱 보기</button>
-    <button id="manual" class="ghost">API 키 없이 (Claude·ChatGPT에 붙여넣기)</button>
+    <button id="openProject" class="ghost">📂 저장한 프로젝트 열기</button>
+    <input id="projectInput" type="file" accept=".json" hidden>
   </div>
-  <p class="fine">파일은 서버에 올라가지 않습니다. 브라우저에서 읽은 뒤 내 API 키로 Anthropic에 직접 보냅니다. <a href="legacy/">예전 플레이북 보기</a></p>
+  <p class="fine">예전 단계별 플레이북은 <a href="legacy/">여기</a>에 그대로 있어요.</p>
 </main>
 
 <!-- STEP 2 -->
 <main id="step2" class="view" hidden>
   <section class="card center">
     <div class="spinner"></div>
-    <h2 id="progTitle">자료를 읽는 중…</h2>
+    <h2 id="progTitle">AI가 자료를 읽는 중…</h2>
+    <p id="progLive" class="live"></p>
     <ol id="progLog" class="log"></ol>
-    <button id="cancel" class="ghost">취소</button>
-  </section>
-</main>
-
-<!-- MANUAL -->
-<main id="stepManual" class="view" hidden>
-  <section class="card">
-    <h2>API 키 없이 쓰기</h2>
-    <ol class="howto">
-      <li>아래 <b>프롬프트 복사</b>를 눌러 Claude·ChatGPT·Gemini 채팅에 붙여 넣으세요. (자료 내용이 이미 들어 있습니다. 이미지는 직접 함께 첨부하면 더 좋아요.)</li>
-      <li>AI가 돌려준 JSON 전체를 아래 칸에 붙여 넣고 <b>불러오기</b>.</li>
-    </ol>
-    <div class="row"><button id="copyPrompt" class="primary">📋 프롬프트 복사</button><span id="promptSize" class="fine"></span></div>
-    <textarea id="pasteJson" rows="10" placeholder='{"title": ... } 를 여기에 붙여넣기'></textarea>
-    <div class="row"><button id="loadJson" class="primary">불러오기</button><button class="ghost" data-back="1">← 돌아가기</button></div>
+    <div class="row center-row"><button id="cancel" class="ghost">취소</button><button id="retry" class="primary" hidden>다시 시도</button></div>
   </section>
 </main>
 
@@ -99,24 +105,46 @@
       <h3>슬라이드 <small id="timeSum"></small></h3>
       <ol id="thumbs" class="thumbs"></ol>
     </div>
+    <div class="card tight" id="reviewBox" hidden></div>
   </aside>
   <section class="stage">
     <div class="toolbar">
-      <select id="theme2"></select>
-      <button id="fixAll" class="ghost">💬 전체에 요청하기</button>
+      <select id="theme2" aria-label="디자인"></select>
+      <button id="replay" class="ghost" title="모션 다시 보기">▶ 모션</button>
+      <button id="presentNow" class="ghost">🎬 발표 미리보기</button>
+      <button id="reviewBtn" class="ghost">🧑‍🏫 심사위원 리뷰</button>
+      <button id="undo" class="ghost" title="되돌리기 (Ctrl+Z)" disabled>↶</button>
       <span class="grow"></span>
-      <button id="toExport" class="primary">내보내기 →</button>
+      <button id="toExport" class="primary">발표·내보내기 →</button>
     </div>
+    <div class="chips deck-chips"><b>덱 전체</b><span id="deckChips"></span><input id="deckAsk" placeholder="직접 요청: 예) 관련연구를 2장으로, 7분으로"><button id="deckGo" class="ghost small">보내기</button></div>
     <div id="slideWrap" class="slide-wrap"></div>
     <div class="editor card tight">
-      <div class="row">
+      <div class="row ed-head">
         <b id="edTitle">슬라이드</b>
         <span class="grow"></span>
-        <input id="redoText" placeholder="이 슬라이드를 어떻게 바꿀까요? 예) 더 짧게, 표로, 결과 수치 강조">
-        <button id="redo" class="ghost">↻ AI로 다시</button>
+        <button class="icon" data-op="up" title="위로">↑</button>
+        <button class="icon" data-op="down" title="아래로">↓</button>
+        <button class="icon" data-op="dup" title="복제">⧉</button>
+        <button class="icon" data-op="add" title="뒤에 새 장">＋</button>
+        <button class="icon" data-op="del" title="삭제">🗑</button>
       </div>
-      <p class="fine">화면의 글자를 클릭해서 바로 고칠 수 있어요. 아래는 발표 대본입니다.</p>
+      <div class="chips"><b>이 장</b><span id="slideChips"></span></div>
+      <div class="row">
+        <input id="redoText" class="grow" placeholder="직접 요청: 예) 결과 수치를 크게, 기존 방법과 비교 추가">
+        <button id="redo" class="ghost">↻ AI로 고치기</button>
+      </div>
+      <div id="imageTools" class="row" hidden><button id="pickImage" class="ghost small">🖼 그림 고르기·올리기</button><button id="clearImage" class="ghost small">그림 빼기</button><input id="caption" class="grow" placeholder="그림 설명(선택)"></div>
+      <div id="chartTools" hidden>
+        <div class="row"><label>차트 <select id="chartType"><option value="bar">막대</option><option value="line">선</option></select></label><label>단위 <input id="chartUnit" size="5"></label><label>강조할 항목 번호 <input id="chartHi" type="number" min="0" style="width:70px"></label></div>
+        <textarea id="chartCsv" rows="4" spellcheck="false" placeholder="항목,계열1,계열2&#10;A,10,12&#10;B,14,15"></textarea>
+      </div>
+      <p class="fine">화면 글자를 클릭하면 바로 고쳐져요. 아래는 이 장의 발표 대본입니다.</p>
       <textarea id="notes" rows="4"></textarea>
+      <div class="row">
+        <label>시간 <input id="seconds" type="number" min="5" max="600" style="width:76px"> 초</label>
+        <label title="발표 때 →를 누를 때마다 항목이 하나씩 나타남"><input id="build" type="checkbox"> 발표 때 하나씩 등장</label>
+      </div>
     </div>
   </section>
 </main>
@@ -124,30 +152,30 @@
 <!-- STEP 4 -->
 <main id="step4" class="view" hidden>
   <section class="card">
-    <h2>내보내기</h2>
+    <h2>발표하기·내보내기</h2>
     <div class="exports">
-      <button id="exPptx" class="primary big">⬇ PowerPoint (.pptx, 편집 가능)</button>
-      <button id="exPdf" class="ghost big">🖨 PDF (인쇄 → PDF로 저장)</button>
-      <button id="exScript" class="ghost big">🗒 발표 대본 (.txt)</button>
-      <button id="exPresent" class="ghost big">▶ 바로 발표하기 (전체화면)</button>
+      <button id="exHtml" class="primary big">🎬 인터랙티브 HTML <small>모션·단계별 등장·발표자 화면·타이머 포함, 파일 하나로 어디서나</small></button>
+      <button id="exPresent" class="ghost big">▶ 지금 바로 발표 <small>P: 발표자 화면(대본·타이머) · O: 전체 보기 · N: 노트</small></button>
+      <button id="exPptx" class="ghost big">⬇ PowerPoint (.pptx) <small>편집 가능, 차트는 PowerPoint 차트로, 대본은 노트로</small></button>
+      <button id="exPdf" class="ghost big">🖨 PDF <small>인쇄 창에서 "PDF로 저장"</small></button>
+      <button id="exScript" class="ghost big">🗒 발표 대본 (.txt) <small>장별 시작 시각 포함</small></button>
       <button id="exJson" class="ghost">💾 프로젝트 저장 (.json)</button>
     </div>
     <h3>발표 전 점검</h3>
     <ul id="preflight" class="check"></ul>
-    <button class="ghost" data-back="3">← 수정하러 가기</button>
+    <button class="ghost" data-back="3">← 다듬으러 가기</button>
   </section>
 </main>
 
-<div id="present" class="present" hidden></div>
 <div id="print" class="print"></div>
 
 <dialog id="settings">
   <form method="dialog">
-    <h2>설정</h2>
-    <label>Anthropic API 키
+    <h2>AI 설정</h2>
+    <label>Anthropic API 키 <small>(API 키로 자동 모드에서만 필요)</small>
       <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
     </label>
-    <label><input id="remember" type="checkbox"> 이 브라우저에 기억하기</label>
+    <label class="inline"><input id="remember" type="checkbox"> 이 브라우저에 기억하기</label>
     <label>모델
       <select id="model">
         <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (권장: 빠르고 충분)</option>
@@ -155,12 +183,32 @@
         <option value="claude-haiku-5-5">Claude Haiku 5.5 (가장 빠름)</option>
       </select>
     </label>
-    <p class="fine">키는 console.anthropic.com 에서 발급합니다. 키는 이 브라우저에서 Anthropic API로만 전송됩니다.</p>
+    <p class="fine">키는 console.anthropic.com 에서 발급합니다. 키와 자료는 이 브라우저에서 Anthropic API로만 전송됩니다.</p>
     <div class="row"><button class="primary" value="ok">저장</button></div>
   </form>
 </dialog>
 
-<div id="toast" class="toast" hidden></div>
+<dialog id="relay">
+  <h2 id="relayTitle">내 AI 채팅으로 하기</h2>
+  <ol class="howto">
+    <li><b>복사</b>해서 Claude·ChatGPT·Gemini 채팅에 붙여 넣으세요. 길면 <b>파일로 받기</b> 후 첨부하세요. <span id="relayImages"></span></li>
+    <li>AI가 준 답(JSON)을 <b>통째로</b> 아래에 붙여 넣고 <b>불러오기</b>.</li>
+  </ol>
+  <div class="row"><button id="relayCopy" class="primary">📋 복사</button><button id="relayFile" class="ghost">⬇ 파일로 받기 (.md)</button><span id="relaySize" class="fine"></span></div>
+  <p class="fine" id="relayTip">같은 대화에서 이어서 요청하면 자료를 다시 줄 필요가 없어요.</p>
+  <textarea id="relayPaste" rows="9" placeholder="AI의 답을 여기에 붙여넣기"></textarea>
+  <div class="row"><button id="relayOk" class="primary">불러오기</button><button id="relayCancel" class="ghost">취소</button></div>
+</dialog>
+
+<dialog id="preview"><h2 id="pvTitle"></h2><pre id="pvBody"></pre><div class="row"><button class="ghost" onclick="this.closest('dialog').close()">닫기</button></div></dialog>
+
+<dialog id="picker">
+  <h2>그림 고르기</h2>
+  <div id="pickGrid" class="pick-grid"></div>
+  <div class="row"><button id="pickUpload" class="ghost">⬆ 새 그림 올리기</button><input id="pickInput" type="file" accept="image/*" hidden><span class="grow"></span><button class="ghost" onclick="this.closest('dialog').close()">닫기</button></div>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
