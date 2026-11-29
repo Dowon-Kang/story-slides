@@ -74,12 +74,27 @@ export async function run(h) {
     check('차트 막대 SVG', (html.match(/class="bar/g) || []).length === 3 && html.includes('14건'));
     const lineHtml = slideHTML(deck, { layout: 'chart', title: 't', chart: { type: 'line', labels: ['1', '2', '3'], series: [{ name: 'a', values: [1, 3, 2] }, { name: 'b', values: [2, 2, 4] }] } }, 0, 1, { theme: 'midnight' });
     check('선 차트 + 범례', lineHtml.includes('class="line"') && lineHtml.includes('c-legend'));
-    check('모든 레이아웃 렌더', ['title', 'agenda', 'summary', 'section', 'bullets', 'two-col', 'flow', 'metrics', 'chart', 'timeline', 'image', 'table', 'quote', 'end'].every(l => slideHTML(deck, { layout: l, title: 'x', bullets: ['a'] }, 0, 1, {}).includes('class="slide')));
+    check('모든 레이아웃 렌더', ['title', 'agenda', 'summary', 'section', 'bullets', 'two-col', 'cards', 'flow', 'metrics', 'stat', 'chart', 'matrix', 'timeline', 'gantt', 'image', 'table', 'team', 'quote', 'refs', 'end'].every(l => slideHTML(deck, { layout: l, title: 'x', bullets: ['a'] }, 0, 1, {}).includes('class="slide')));
     const ag = slideHTML(deck, deck.slides[idx('agenda')], idx('agenda'), N, {});
     check('목차 장: 섹션 자동 나열', (ag.match(/class="ag-n"/g) || []).length === 5);
     const tc = idx('two-col'), twoHtml = slideHTML(deck, deck.slides[tc], tc, N, {});
-    check('마스터: 섹션 진행·꼬리말·출처·시사점', twoHtml.includes('mst-nav') && /class="on">주제선정 이유/.test(twoHtml) && twoHtml.includes('예시대학교') && twoHtml.includes('출처: README.md') && twoHtml.includes('class="takeaway'));
-    check('표지: 강조색 면과 메타', slideHTML(deck, deck.slides[0], 0, N, {}).includes('cover-art') && slideHTML(deck, deck.slides[0], 0, N, {}).includes('2026.11.30'));
+    const mi = idx('matrix'), mxHtml = slideHTML(deck, deck.slides[mi], mi, N, {});
+    check('마스터: 진행 막대·꼬리말·출처', twoHtml.includes('mst-prog') && /class="on" title="주제선정 이유"/.test(twoHtml) && twoHtml.includes('예시대학교') && twoHtml.includes('출처: README.md'));
+    check('출처: 코드 파일명은 각주에서 뺌', !slideHTML(deck, deck.slides[idx('flow')], idx('flow'), N, {}).includes('출처: main.py'));
+    check('시사점 띠(아이콘)', mxHtml.includes('class="takeaway') && /takeaway[^>]*><svg class="ico"/.test(mxHtml));
+    const cov = slideHTML(deck, deck.slides[0], 0, N, {});
+    check('표지: 그림 없으면 크게, 메타', cov.includes('noart') && !cov.includes('cover-art') && cov.includes('2026.11.30'));
+    check('2×2: 점·우리 강조·축', (mxHtml.match(/class="mx-pt/g) || []).length === 3 && mxHtml.includes('mx-pt us') && mxHtml.includes('칸 단위 정확도'));
+    const gi = idx('gantt'), gHtml = slideHTML(deck, deck.slides[gi], gi, N, {});
+    check('간트: 작업 막대·주 눈금', (gHtml.match(/class="g-bar/g) || []).length === 4 && gHtml.includes('15주'));
+    const flHtml = slideHTML(deck, deck.slides[idx('flow')], idx('flow'), N, {});
+    check('흐름도 아이콘', (flHtml.match(/class="n-ico"/g) || []).length === 4);
+    const mtHtml = slideHTML(deck, deck.slides[idx('metrics')], idx('metrics'), N, {});
+    check('수치: 숫자·단위 분리 + 아이콘', mtHtml.includes('<span class="count">96.1</span><span class="unit">%</span>') && (mtHtml.match(/class="m-ico"/g) || []).length === 3);
+    const cardHtml = slideHTML(deck, { layout: 'cards', title: 't', cards: [{ icon: 'alert', title: 'a', desc: 'b' }, { icon: 'nope', title: 'c' }, { title: 'd' }] }, 0, 1, {});
+    check('카드: 정해진 아이콘만(없는 키는 번호)', (cardHtml.match(/class="c-ico"/g) || []).length === 1 && (cardHtml.match(/class="c-no"/g) || []).length === 2);
+    const statHtml = slideHTML(deck, { layout: 'stat', title: 't', stat: { value: '74%', label: '오판의 대부분' } }, 0, 1, {});
+    check('큰 숫자', statHtml.includes('<span class="count">74</span>'));
     const bd = { ...deck, brand: { ...deck.brand, accent: '#ffd400', logo: 'data:image/png;base64,iVBORw0KGgo=' } };
     const bc = brandColors('clean', '#ffd400'), bh = slideHTML(bd, deck.slides[tc], tc, N, {});
     check('브랜드: 강조색 대비 보정·로고', contrast(bc.accent, '#ffffff') >= 3.2 && bh.includes(`--s-accent:${bc.accent}`) && bh.includes('mst-logo'));
@@ -140,7 +155,12 @@ export async function run(h) {
     const layouts = names.filter(n => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(n));
     const layoutXml = (await Promise.all(layouts.map(n => z.file(n).async('string')))).join('');
     check('PPTX 슬라이드 마스터·꼬리말', layouts.length >= 2 && layoutXml.includes('예시대학교'));
-    check('PPTX 출처·시사점', s3.includes('출처: README.md') && s3.includes('시사점'));
+    const s4 = await z.file('ppt/slides/slide4.xml').async('string'), s8 = await z.file(`ppt/slides/slide${gi + 1}.xml`).async('string');
+    check('PPTX 출처·시사점', s3.includes('출처: README.md') && s4.includes('시사점'));
+    check('PPTX 2×2·간트 그려짐', s4.includes('우리: 검출') && (s4.match(/<p:sp>/g) || []).length > 10 && s8.includes('야간·가림 보정') && (s8.match(/<p:sp>/g) || []).length > 8);
+    const chartXml = (await Promise.all(names.filter(n => /^ppt\/charts\/chart\d+\.xml$/.test(n)).map(n => z.file(n).async('string')))).join('');
+    check('PPTX 차트 숫자 서식(정수는 #,##0)', chartXml.includes('#,##0&quot;건&quot;') || chartXml.includes('#,##0"건"'), chartXml.match(/formatCode="[^"]*"/g)?.slice(0, 3).join(' '));
+    check('PPTX 아이콘(SVG)', names.some(n => /^ppt\/media\/.*\.svg$/.test(n)));
 
     /* 7. Claude API 스트리밍 (가짜 서버) */
     const demoText = '```json\n' + JSON.stringify(await (await fetch('demo.json')).json()) + '\n```';
@@ -193,6 +213,9 @@ export async function run(h) {
       $('#relayPaste').value = '죄송하지만 만들 수 없어요'; $('#relayOk').click();
       await until(() => !$('#relayErr').hidden, 2000);
       check('잘못된 답: 창과 내용 유지 + 안내', $('#relay').open && $('#relayPaste').value.includes('죄송') && /JSON/.test($('#relayErr').textContent));
+      $('#relayPaste').value = h.AI.relayText(h.AI.genSystem('capstone_mid'), [{ type: 'text', text: 'x' }]); $('#relayErr').hidden = true; $('#relayOk').click();
+      await until(() => !$('#relayErr').hidden, 2000);
+      check('지시문을 답으로 넣으면 거부', $('#relay').open && /지시문/.test($('#relayErr').textContent), $('#relayErr').textContent);
       $('#relayPaste').value = demoText; $('#relayOk').click();
       const ok2 = await until(() => !$('#step3').hidden && !$('#relay').open);
       check('채팅 모드: 붙여넣기 → 편집기', ok2 && $('#thumbs').children.length === N);
@@ -241,8 +264,9 @@ export async function run(h) {
       check('검토 의견을 AI에 전달', /3장 표가 복잡함/.test(captured.body.messages[0].content[0].text));
       await until(() => !$('#commentsGo').disabled);
       $('#versionsBtn').click(); $('#verName').value = '팀장 검토 전'; $('#verSave').click();
-      check('버전 저장', /팀장 검토 전/.test($('#verList').textContent));
+      check('버전 저장', await until(() => /팀장 검토 전/.test($('#verList').textContent), 3000));
       $('#versionsDlg').close();
+      check('자동 저장(IndexedDB)', await until(() => /자동 저장됨/.test($('#saved').textContent), 3000), $('#saved').textContent);
       $('#brandBtn').click(); $('#bOrg').value = '테스트대학교 3조'; $('#bOrg').dispatchEvent(new Event('input'));
       $('#brandDlg').close();
       $('#thumbs li[data-i="2"]').click();
@@ -310,10 +334,24 @@ export async function run(h) {
       const rhChip = $('#deckChips [data-c="rh"]');
       check('리허설 반영 버튼', !!rhChip);
       window.fetch = mockApi(JSON.stringify(await (await fetch('demo.json')).json()));
-      rhChip?.click();
+      const busyBefore = h.state.busy;
+      $('#deckChips [data-c="rh"]')?.click();
       await until(() => captured?.body?.messages?.[0]?.content?.[0]?.text?.includes('실제 리허설'));
-      check('리허설 시간을 AI에 전달', new RegExp(`2장 계획 ${sec2} / 실제 70`).test(captured.body.messages[0].content[0].text), captured.body.messages[0].content[0].text.slice(0, 120));
+      res.info.rhDebug = { busyBefore, toast: $('#toast').textContent, mode: localStorage.getItem('ss.mode') };
+      check('리허설 시간을 AI에 전달', new RegExp(`2장 계획 ${sec2} / 실제 70`).test(captured.body.messages[0].content[0].text), captured.body.messages[0].content[0].text.slice(-260));
       await until(() => !$('#deckGo').disabled && !document.querySelector('#deckChips button:disabled'));
+
+      /* 11-4. 예시 덱을 열어도 작업 중이던 덱은 버전으로 자동 보관 */
+      await new Promise(r => setTimeout(r, 600));
+      $('#demo').click();
+      await until(() => h.state.deck?.demo === true, 4000);
+      $('#versionsBtn').click();
+      check('예시 덱을 열면 이전 작업 자동 보관', await until(() => /자동 보관/.test($('#verList').textContent), 3000), $('#verList').textContent.slice(0, 80));
+      $('#versionsDlg').close();
+
+      /* 11-5. 데이터 형식 정리·장 id */
+      const nd = h.normalize({ slides: [{ layout: 'bullets', title: 't', bullets: '하나뿐인 문자열', sources: 'README.md', steps: 'x' }] });
+      check('형식 정리: 문자열→배열, 장 id', Array.isArray(nd.slides[0].bullets) && nd.slides[0].bullets[0] === '하나뿐인 문자열' && nd.slides[0].sources[0] === 'README.md' && /^s\w+/.test(nd.slides[0].id));
 
       /* 12. 고스트 덱: 목차 먼저 → 편집 → 본문 */
       window.fetch = mockApi(JSON.stringify({ type: 'capstone_mid', title: 'T', requirements: [{ item: '주제선정 이유', covered: true }], outline: [{ kicker: '주제선정 이유', title: '헤드라인 하나', layout: 'two-col', seconds: 40 }, { kicker: '관련연구', title: '헤드라인 둘', layout: 'table', seconds: 40 }] }));
@@ -363,9 +401,13 @@ export async function run(h) {
     host2.remove();
     res.info.stressWarned = warned;
     check('넘침은 줄이거나 경고 (몰래 잘리지 않음)', !silent.length, `경고 없이 넘침: ${silent.join(',')}`);
-    check('맞춤 비율: 본문 하한 0.75', fits.length === stress.slides.length && fits.some(f => f.fit < 1) && fits.every(f => f.fit >= 0.75));
+    const longDeck = { slides: [{ layout: 'bullets', title: '넘치는 장', bullets: Array.from({ length: 14 }, (_, j) => `${j + 1}번째 근거 문장이 꽤 길게 이어져서 한 줄을 넘기는 경우를 가정합니다`) }] };
+    const lf = measureFits(longDeck, { theme: 'clean' })[0];
+    check('맞춤 비율: 줄이되 본문 하한 0.75, 그래도 넘치면 표시', fits.length === stress.slides.length && fits.every(f => f.fit >= 0.749) && lf.fit < 1 && lf.fit >= 0.749 && lf.overflow === true, JSON.stringify(lf));
     const chartMany = slideHTML(stress, stress.slides[5], 5, 11, {});
-    check('막대 많은 차트는 눈금 표시', chartMany.includes('class="c-tick"') && chartMany.includes('<tspan'));
+    check('항목 많은 차트는 가로 막대', chartMany.includes('class="hbar"') && !chartMany.includes('class="bar"'));
+    const chartTicks = slideHTML(stress, { layout: 'chart', title: 't', chart: { labels: ['a', 'b', 'c', 'd', 'e'], series: [{ name: 'x', values: [1, 2, 3, 4, 5] }, { name: 'y', values: [2, 3, 4, 5, 6] }, { name: 'z', values: [3, 4, 5, 6, 7] }] } }, 0, 1, {});
+    check('값을 다 못 쓰는 차트는 눈금', chartTicks.includes('class="c-tick"'));
     const pptFit = await buildPptx(stress, 'clean', () => null, fits);
     check('PPTX 맞춤 비율 적용', (await pptFit.write({ outputType: 'blob' })).size > 1000);
 
@@ -376,7 +418,10 @@ export async function run(h) {
       assets: { 'a.png': '" onerror="window.__xss=1' },
       slides: [{ layout: 'image', kicker: X, title: X, image: 'a.png', bullets: [X], seconds: X, notes: X, sources: [X], takeaway: X },
         { layout: 'chart', kicker: X, title: X, chart: { labels: [X], series: [{ name: X, values: [1] }], unit: X, caption: X } },
-        { layout: 'table', kicker: 'k3', title: X, table: { head: [X], rows: [[X]] } }, { layout: X, title: X }, { layout: 'agenda', bullets: [X] }, { layout: 'title', title: X, team: X }] });
+        { layout: 'table', kicker: 'k3', title: X, table: { head: [X], rows: [[X]] } }, { layout: X, title: X }, { layout: 'agenda', bullets: [X] }, { layout: 'title', title: X, team: X },
+        { layout: 'cards', title: X, cards: [{ icon: X, title: X, desc: X }] }, { layout: 'matrix', title: X, matrix: { x: { label: X, low: X, high: X }, y: { label: X }, q: [X], points: [{ label: X, x: X, y: 0.5, us: true }] } },
+        { layout: 'gantt', title: X, gantt: { unit: X, units: 4, tasks: [{ task: X, start: 1, end: 2 }] } }, { layout: 'team', title: X, team: [{ name: X, role: X, icon: X }] }, { layout: 'stat', title: X, stat: { value: X, label: X, note: X } },
+        { layout: 'metrics', title: X, metrics: [{ value: X, label: X, delta: X, icon: X }] }, { layout: 'flow', title: X, steps: [{ icon: X, label: X, desc: X }] }] });
     const box2 = document.createElement('div'); document.body.append(box2);
     box2.innerHTML = evil.slides.map((s, i) => slideHTML(evil, s, i, evil.slides.length, { asset: p => evil.assets[p] })).join('');
     h.state.deck = evil; h.state.cur = 0; h.show('step3'); // 편집기 전체(체크리스트·목록·현재 장)도 그려 봄

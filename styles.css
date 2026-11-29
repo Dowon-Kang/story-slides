@@ -135,6 +135,7 @@ button:disabled{opacity:.45;cursor:default}
 .todo-links{display:flex;flex-wrap:wrap;gap:4px}
 .todo-links button{border:1px solid #e6c48f;background:#fff;border-radius:6px;font-size:var(--t12);padding:1px 8px;cursor:pointer}
 .thumbs{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.thumbs li{content-visibility:auto;contain-intrinsic-size:auto 64px} /* 화면 밖 썸네일은 그리지 않음 */
 .thumbs li > button{display:grid;grid-template-columns:20px 96px 1fr;gap:8px;align-items:center;width:100%;border:1px solid transparent;border-radius:var(--r8);background:none;padding:4px;cursor:pointer;text-align:left;word-break:keep-all}
 .thumbs li > button:hover{background:#f0f2f6}
 .thumbs li.on > button{background:#e8ecff;border-color:#c9d3ff}
@@ -254,3 +255,6 @@ body.dragging .slide-wrap{outline:3px dashed var(--accent);outline-offset:4px}
 .thumbs li.drop-before > button{box-shadow:0 -3px 0 var(--accent)}
 .thumbs li.drop-after > button{box-shadow:0 3px 0 var(--accent)}
 .thumbs li[draggable=true] > button{cursor:grab}
+.saved.bad{color:var(--danger);font-weight:700}
+.breakdown{display:flex;flex-wrap:wrap;gap:4px 10px;margin:6px 0;font-size:var(--t12);color:var(--muted)}
+.breakdown b{color:var(--fg)}

@@ -265,23 +265,36 @@ export async function readOne(path, blob) {
 }
 
 // 파일 목록(ZIP 포함)을 읽어 레코드 배열로. onProgress(현재 경로, 완료 수, 전체 수)
+// 지원 형식만 풀고(큰 데이터셋·바이너리는 건너뜀), 파일·그림 수에 상한을 둠
+const DOC_EXT = /\.(pdf|docx|pptx|xlsx|hwpx|hwp|ipynb|doc|ppt|xls)$/i;
+const supported = n => IMG_EXT.test(n) || TEXT_EXT.test(n) || DOC_EXT.test(n);
+export const LIMITS = { files: 800, images: 60 };
 export async function readInputs(list, onProgress = () => {}) {
   const jobs = [];
   for (const file of list) {
+    const path = file.webkitRelativePath || file.name;
     if (/\.zip$/i.test(file.name)) {
       const z = await JSZip.loadAsync(file, { decodeFileName });
       for (const [name, ent] of Object.entries(z.files)) {
-        if (ent.dir || SKIP.test(name)) continue;
+        if (ent.dir || SKIP.test(name) || !supported(name)) continue;
         jobs.push([name, () => ent.async('blob')]);
       }
-    } else if (!SKIP.test(file.name)) jobs.push([file.webkitRelativePath || file.name, async () => file]);
+    } else if (!SKIP.test(path) && supported(path)) jobs.push([path, async () => file]);
   }
+  // 문서·데이터를 먼저, 그림은 상한까지
+  const rank = n => (DOC_EXT.test(n) || /readme|보고서|report|결과|result|plan|계획/i.test(n) ? 0 : IMG_EXT.test(n) ? 2 : 1);
+  jobs.sort((a, b) => rank(a[0]) - rank(b[0]));
+  let imgs = 0, skipped = 0;
+  const pick = jobs.filter(([n]) => { if (IMG_EXT.test(n) && ++imgs > LIMITS.images) { skipped++; return false; } return true; });
+  if (pick.length > LIMITS.files) { skipped += pick.length - LIMITS.files; pick.length = LIMITS.files; }
   const out = [];
-  for (const [k, [path, get]] of jobs.entries()) {
-    onProgress(path, k, jobs.length);
+  for (const [k, [path, get]] of pick.entries()) {
+    onProgress(path, k, pick.length);
     out.push(...await readOne(path, await get()));
+    if (k % 20 === 19) await new Promise(r => setTimeout(r, 0)); // 화면이 멈추지 않게
   }
-  onProgress('', jobs.length, jobs.length);
+  if (skipped) out.push({ path: `(파일이 많아 ${skipped}개는 건너뜀)`, kind: 'skip', err: `한 번에 파일 ${LIMITS.files}개, 그림 ${LIMITS.images}장까지 읽어요. 중요한 파일만 골라 다시 넣어 주세요.` });
+  onProgress('', pick.length, pick.length);
   return out;
 }
 // 윈도우 탐색기로 만든 ZIP은 한글 파일명이 CP949. UTF-8로 안 읽히면 EUC-KR(=CP949)로 읽음

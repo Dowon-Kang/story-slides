@@ -7,11 +7,11 @@ import { exportHtml, exportPptx, exportScript, download, fname } from './export.
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const THEMES = { clean: 'Clean', midnight: 'Midnight', paper: 'Paper' };
-const LAYOUT_KO = { title: '표지', agenda: '목차', summary: '요약', section: '구분', bullets: '목록', 'two-col': '비교', flow: '흐름도', metrics: '수치', chart: '차트', timeline: '일정', image: '그림', table: '표', quote: '인용', end: '마무리' };
-const TYPE_GROUPS = [['학교', ['capstone_mid', 'capstone_final', 'paper', 'lab', 'class']], ['회사', ['report', 'pitch']], ['', ['auto']]];
+const LAYOUT_KO = { title: '표지', agenda: '목차', summary: '요약', section: '구분', bullets: '목록', 'two-col': '비교', cards: '카드', flow: '흐름도', metrics: '수치', stat: '큰 숫자', chart: '차트', matrix: '2×2', timeline: '일정', gantt: '간트', image: '그림', table: '표', team: '팀', quote: '인용', refs: '참고문헌', end: '마무리' };
+const TYPE_GROUPS = [['학교', ['capstone_mid', 'capstone_final', 'thesis', 'paper', 'lab', 'class', 'portfolio']], ['회사', ['report', 'pitch']], ['', ['auto']]];
 const EXAMPLE_REQ = '- 발표시간: 팀별 5분 발표 + 5분 질의응답\n- 발표내용: 주제선정 이유, 관련연구, 전체시스템 구성, 현재까지의 구현결과, 향후 캡디2 연계사항';
 
-const state = { files: [], deck: null, cur: 0, theme: 'clean', type: 'auto', style: 'present', review: null, abort: null, undo: [], lastPreset: '', rehearsal: null, outline: null, queue: [], overflow: new Set(), styleTouched: false, outlineTouched: false, redo: [], lastAnswer: '' };
+const state = { files: [], deck: null, cur: 0, theme: 'clean', type: 'auto', style: 'present', review: null, abort: null, undo: [], lastPreset: '', rehearsal: null, outline: null, queue: [], overflow: new Set(), styleTouched: false, outlineTouched: false, redo: [], lastAnswer: '', busy: false, deckRev: 0, snapArmed: false };
 const settings = {
   get key() { return sessionStorage.getItem('ss.key') || localStorage.getItem('ss.key') || ''; },
   get model() { return localStorage.getItem('ss.model') || 'claude-sonnet-5-5'; },
@@ -19,6 +19,8 @@ const settings = {
   set mode(v) { localStorage.setItem('ss.mode', v); },
 };
 const minutes = () => Math.max(1, +$('#minutes').value || 5);
+const fitCache = new Map(); // 장별 맞춤 결과 (글자·레이아웃이 같으면 다시 재지 않음)
+const fitsAll = d => measureFits(d, { theme: state.theme, asset: assetFor }, fitCache);
 const abortErr = () => Object.assign(new Error('취소했어요'), { name: 'AbortError' });
 
 /* ---------- 공통 ---------- */
@@ -48,27 +50,56 @@ function syncAssets() {
   state.deck.slides.forEach(s => { const u = s.image && assetFor(s.image); if (u) keep[s.image] = u; });
   state.deck.assets = keep;
 }
-function snapshot() { state.undo.push(JSON.stringify(state.deck)); if (state.undo.length > 50) state.undo.shift(); state.redo = []; syncUndo(); }
+const deckJSON = d => JSON.stringify({ ...d, assets: undefined });
+function snapshot() {
+  const j = deckJSON(state.deck);
+  if (state.undo.at(-1) === j) return;
+  state.undo.push(j); if (state.undo.length > 60) state.undo.shift(); state.redo = []; syncUndo();
+}
+const withAssets = j => { const d = JSON.parse(j); d.assets = state.deck.assets; return d; };
 function syncUndo() { $('#undo').disabled = !state.undo.length; $('#redoBtn').disabled = !state.redo.length; }
 function undo() {
   const v = state.undo.pop(); if (!v) return;
-  state.redo.push(JSON.stringify(state.deck));
-  state.deck = JSON.parse(v); state.cur = Math.min(state.cur, state.deck.slides.length - 1);
+  state.redo.push(deckJSON(state.deck));
+  state.deck = withAssets(v); state.cur = Math.min(state.cur, state.deck.slides.length - 1);
   save(); renderEditor(); toast('되돌렸어요');
 }
 function redo() {
   const v = state.redo.pop(); if (!v) return;
-  state.undo.push(JSON.stringify(state.deck));
-  state.deck = JSON.parse(v); state.cur = Math.min(state.cur, state.deck.slides.length - 1);
+  state.undo.push(deckJSON(state.deck));
+  state.deck = withAssets(v); state.cur = Math.min(state.cur, state.deck.slides.length - 1);
   save(); renderEditor(); toast('다시 실행했어요');
 }
-function save() {
+const idb = (() => {
+  let dbp = null;
+  const open = () => (dbp ||= new Promise((res, rej) => { const r = indexedDB.open('story-slides', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q?.result); t.onerror = t.onabort = () => rej(t.error || new Error('저장 실패')); }); };
+  return { get: k => tx('readonly', st => st.get(k)), set: (k, v) => tx('readwrite', st => st.put(v, k)) };
+})();
+let saveT = null;
+function save() { if (!state.deck) return; state.deckRev++; clearTimeout(saveT); saveT = setTimeout(saveNow, 400); }
+async function saveNow() {
   if (!state.deck) return;
-  const v = { deck: state.deck, theme: state.theme, type: state.type, minutes: minutes(), req: $('#req').value, team: $('#team').value, rehearsal: state.rehearsal };
-  try { localStorage.setItem('ss.v26', JSON.stringify(v)); }
-  catch { try { localStorage.setItem('ss.v26', JSON.stringify({ ...v, deck: { ...state.deck, assets: {} } })); } catch {} }
-  const el = $('#saved'); if (el) { el.textContent = '✓ 자동 저장됨'; el.title = new Date().toLocaleTimeString('ko-KR'); }
+  const v = { deck: state.deck, theme: state.theme, type: state.type, minutes: minutes(), req: $('#req').value, team: $('#team').value, rehearsal: state.rehearsal, at: Date.now() };
+  const el = $('#saved');
+  try {
+    await idb.set('autosave', v);
+    if (el) { el.textContent = '✓ 자동 저장됨'; el.title = new Date().toLocaleTimeString('ko-KR'); el.classList.remove('bad'); }
+  } catch {
+    if (el) { el.textContent = '⚠ 저장 실패'; el.classList.add('bad'); }
+    if (!state.saveWarned) { state.saveWarned = true; toast('브라우저에 저장하지 못했어요. 💾 프로젝트 파일(.json)로 저장해 두세요', 8000); }
+  }
 }
+// 다른 덱을 열기 전에 지금 자동 저장된 덱을 버전으로 보관 (예시 덱을 열어도 작업이 사라지지 않게)
+async function archiveAutosave() {
+  try {
+    const v = await idb.get('autosave');
+    if (!v?.deck?.slides?.length || v.archived || v.deck.demo) return;
+    await pushVersion({ name: `자동 보관 · ${String(v.deck.title || '덱').slice(0, 24)}`, at: v.at || Date.now(), n: v.deck.slides.length, deck: v.deck });
+    await idb.set('autosave', { ...v, archived: true });
+  } catch {}
+}
+function resetDeckState() { state.cur = 0; state.review = null; state.undo = []; state.redo = []; state.queue = []; }
 // 마지막에 고른 형식·시간·팀·디자인을 기억
 function savePrefs() { try { localStorage.setItem('ss.prefs', JSON.stringify({ type: state.type, style: state.style, minutes: $('#minutes').value, team: $('#team').value, theme: $('#theme').value, outlineFirst: $('#outlineFirst').checked, styleTouched: state.styleTouched, outlineTouched: state.outlineTouched })); } catch {} }
 function loadPrefs() {
@@ -83,7 +114,16 @@ function loadPrefs() {
 }
 function normalize(deck) {
   if (!deck || !Array.isArray(deck.slides)) throw new Error('slides가 없는 답이에요');
-  deck.slides = deck.slides.filter(s => s && typeof s === 'object').map(s => ({ bullets: [], notes: '', sources: [], ...s, layout: LAYOUTS.includes(s.layout) ? s.layout : 'bullets', seconds: Math.round(+s.seconds || 40) }));
+  const arr = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
+  deck.slides = deck.slides.filter(s => s && typeof s === 'object').map(s => {
+    const o = { notes: '', ...s, layout: LAYOUTS.includes(s.layout) ? s.layout : 'bullets', seconds: Math.max(5, Math.round(+s.seconds || 40)) };
+    o.bullets = arr(s.bullets).map(String); o.sources = arr(s.sources).map(String);
+    ['steps', 'metrics', 'timeline', 'cards', 'team'].forEach(k => { if (k in o) o[k] = arr(o[k]).filter(x => x && typeof x === 'object'); });
+    ['left', 'right'].forEach(k => { if (o[k] && typeof o[k] === 'object') o[k].items = arr(o[k].items).map(String); });
+    if (typeof o.notes !== 'string') o.notes = String(o.notes ?? '');
+    o.id ||= 's' + Math.random().toString(36).slice(2, 9);
+    return o;
+  });
   if (!deck.slides.length) throw new Error('슬라이드가 비어 있어요');
   deck.requirements = Array.isArray(deck.requirements) ? deck.requirements : [];
   deck.gaps = Array.isArray(deck.gaps) ? deck.gaps.map(String) : [];
@@ -179,7 +219,7 @@ function relay(o) {
     const onFocus = async () => {
       if (!d.open || $('#relayPaste').value.trim()) return;
       let t = ''; try { t = await navigator.clipboard.readText(); } catch { return; }
-      if (!t || t === text || t === state.lastAnswer || !t.includes('{')) return;
+      if (!t || t === text || t === state.lastAnswer || !t.includes('{') || looksLikePrompt(t)) return;
       try { const data = AI.parseJson(t); o.validate?.(data); $('#relayPaste').value = t; state.lastAnswer = t; toast('복사한 답을 찾아서 불러왔어요'); finish({ data, repaired: AI.parseJson.lastRepaired }); } catch {}
     };
     addEventListener('focus', onFocus);
@@ -197,6 +237,7 @@ function relay(o) {
         try { t = await navigator.clipboard.readText(); $('#relayPaste').value = t; } catch { fail('클립보드 읽기가 막혔어요. 위 칸에 AI의 답을 붙여 넣어 주세요'); return; }
         if (!t.trim()) { fail('클립보드가 비어 있어요. 채팅에서 AI의 답을 복사해 주세요'); return; }
       }
+      if (t === text || looksLikePrompt(t)) { fail('붙여 넣은 것은 AI에게 보낼 지시문이에요. 채팅에서 AI의 답을 복사해 주세요'); return; }
       try { const data = AI.parseJson(t); o.validate?.(data); state.lastAnswer = t; finish({ data, repaired: AI.parseJson.lastRepaired }); }
       catch (e) { fail(e.message); } // 실패해도 창과 붙여 넣은 답은 그대로
     };
@@ -207,12 +248,15 @@ function relay(o) {
   });
 }
 async function busy(btn, label, fn) {
+  if (state.busy) { toast('앞의 AI 작업이 끝나면 다시 눌러 주세요'); return; }
+  state.busy = true;
   const old = btn?.innerHTML; if (btn) { btn.disabled = true; btn.textContent = label; }
   try { return await fn(); }
   catch (e) { if (e.name !== 'AbortError') toast('실패: ' + e.message, 6000); }
-  finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+  finally { state.busy = false; if (btn) { btn.disabled = false; btn.innerHTML = old; } }
 }
-const needSlides = d => { if (!Array.isArray(d?.slides) || !d.slides.length) throw new Error('슬라이드(slides)가 없는 답이에요. 덱 전체 JSON을 붙여 넣어 주세요'); };
+const looksLikePrompt = t => /"layout": "title \| agenda/.test(typeof t === 'string' ? t : JSON.stringify(t));
+const needSlides = d => { if (looksLikePrompt(d)) throw new Error('붙여 넣은 것은 AI에게 보낼 지시문이에요. AI의 답을 복사해 주세요'); if (!Array.isArray(d?.slides) || !d.slides.length) throw new Error('슬라이드(slides)가 없는 답이에요. 덱 전체 JSON을 붙여 넣어 주세요'); };
 
 /* ---------- 2. 생성: (고스트 덱) → 본문 ---------- */
 function log(msg) { $('#progLog').insertAdjacentHTML('beforeend', `<li>${esc(msg)}</li>`); }
@@ -257,7 +301,8 @@ async function makeDeck(outline) {
     if (!deck.requirements.length && state.outline?.requirements) deck.requirements = state.outline.requirements;
     deck.style = state.style; deck.brand = { ...defaultBrand(), ...(deck.brand || {}) };
     if (state.type === 'auto' && AI.TYPES[deck.type]) state.type = deck.type;
-    state.deck = deck; state.cur = 0; state.review = null; state.undo = []; state.queue = [];
+    await archiveAutosave();
+    state.deck = deck; resetDeckState();
     syncAssets(); save(); show('step3');
     toast(`${deck.slides.length}장 완성. 왼쪽 체크리스트와 "채워야 할 것"부터 확인하세요`, 5000);
   } catch (e) { progressFail(e, () => makeDeck(outline)); }
@@ -299,9 +344,27 @@ function renderThumbs() {
   const d = state.deck, total = d.slides.reduce((a, s) => a + (+s.seconds || 0), 0), rh = rehearsalFor(d);
   $('#timeSum').textContent = `· ${d.slides.length}장 · ${Math.floor(total / 60)}분 ${total % 60}초 / 목표 ${minutes()}분${rh ? ` · 리허설 ${Math.floor(rh.total / 60)}분 ${rh.total % 60}초` : ''}`;
   const opt = { theme: state.theme, asset: assetFor };
-  try { state.overflow = new Set(measureFits(d, opt).flatMap((f, i) => (f.overflow ? [i] : []))); } catch { state.overflow = new Set(); }
   $('#thumbs').innerHTML = d.slides.map((s, i) => `<li class="${i === state.cur ? 'on' : ''}" data-i="${i}" draggable="true"><button type="button" aria-label="${i + 1}장 ${esc(LAYOUT_KO[s.layout] || s.layout)}: ${esc(s.title || '')}"><span class="th-no">${i + 1}</span><span class="th-img">${slideHTML(d, s, i, d.slides.length, opt)}</span><span class="th-meta"><span>${esc(s.title || (s.layout === 'title' ? d.title : LAYOUT_KO[s.layout] || ''))}</span><small${rh && rh.spent[i] - s.seconds > Math.max(8, s.seconds * 0.2) ? ' class="late"' : ''}>${rh ? `${rh.spent[i]}/` : ''}${esc(s.seconds)}s</small>${state.overflow.has(i) ? ' <em>넘침</em>' : ''}</span></button></li>`).join('');
-  renderChips();
+  renderChips(); scheduleFits();
+}
+// 넘침 검사: 화면을 먼저 보여 주고, 장을 몇 장씩 나눠서 재며 표시를 갱신 (결과는 fitCache에 남음)
+let fitJob = 0;
+function scheduleFits() {
+  const job = ++fitJob, d = state.deck, opt = { theme: state.theme, asset: assetFor };
+  let i = 0;
+  const step = () => {
+    if (job !== fitJob || state.deck !== d) return;
+    const idx = []; for (let k = 0; k < 4 && i < d.slides.length; k++, i++) idx.push(i);
+    let res = []; try { res = measureFits(d, opt, fitCache, idx); } catch {}
+    idx.forEach(j => {
+      if (j === state.cur) return; // 현재 장은 renderCurrent가 직접 판단
+      if (res[j]?.overflow) state.overflow.add(j); else state.overflow.delete(j);
+      const meta = $(`#thumbs li[data-i="${j}"] .th-meta`);
+      if (meta) { meta.querySelector('em')?.remove(); if (res[j]?.overflow) meta.insertAdjacentHTML('beforeend', ' <em>넘침</em>'); }
+    });
+    if (i < d.slides.length) setTimeout(step, 0); // 버튼 줄은 다시 그리지 않음(누르려던 버튼이 사라지지 않게)
+  };
+  setTimeout(step, 0);
 }
 function renderCurrent(animate = true) {
   const d = state.deck, s = d.slides[state.cur], wrap = $('#slideWrap');
@@ -317,7 +380,7 @@ function renderCurrent(animate = true) {
   if (s.layout === 'chart' && document.activeElement !== $('#chartCsv')) {
     const c = s.chart ||= { type: 'bar', labels: [], series: [] };
     $('#chartType').value = c.type === 'line' ? 'line' : 'bar'; $('#chartUnit').value = c.unit || ''; $('#chartHi').value = Number.isInteger(c.highlight) ? c.highlight + 1 : '';
-    $('#chartCsv').value = [['항목', ...(c.series || []).map(x => x.name || '값')].join(','), ...(c.labels || []).map((l, j) => [l, ...(c.series || []).map(x => x.values?.[j] ?? '')].join(','))].join('\n');
+    $('#chartCsv').value = [['항목', ...(c.series || []).map(x => x.name || '값')].join('\t'), ...(c.labels || []).map((l, j) => [l, ...(c.series || []).map(x => x.values?.[j] ?? '')].join('\t'))].join('\n');
   }
   $$('#thumbs li').forEach(li => li.classList.toggle('on', +li.dataset.i === state.cur));
   renderChips();
@@ -340,6 +403,9 @@ const SLIDE_CHIPS = [
   ['쉬운 말로', '비전공자도 이해하게 쉬운 말과 비유로 바꿔 주세요'],
   ['대본만 다듬기', '화면 내용은 그대로 두고 notes만 더 자연스럽고 설득력 있게, seconds 길이에 맞춰 다듬어 주세요'],
   ['장 나누기', '이 장의 내용이 한 화면에 넘칩니다. 내용을 빠짐없이 두 장으로 나눠 {"slides": [...]}로 주세요'],
+  ['아이콘 카드로', '내용을 cards 레이아웃(아이콘 + 키워드 + 한 줄, 3~6개)으로 바꿔 주세요. icon은 정해진 키에서만'],
+  ['큰 숫자로', '이 장의 핵심을 숫자 하나로 보여 주는 stat 레이아웃으로 바꿔 주세요 (자료에 있는 숫자만)'],
+  ['2×2로', '기존 방법 대비 우리 위치를 두 기준의 matrix 레이아웃으로 보여 주세요'],
 ];
 const DECK_CHIPS = () => [
   ['시간 맞추기', `seconds 합계를 정확히 ${minutes()}분(${minutes() * 60}초)에 맞게 장 수와 대본 길이를 조정해 주세요`],
@@ -381,33 +447,41 @@ function chipRequest(scopeKind, ask, label, btn) {
 const sameChatTip = '처음에 덱을 만든 그 대화에 이어서 붙여 넣으면 AI가 자료를 이미 알고 있어요.';
 async function redoSlide(ask, btn = $('#redo')) {
   ask = (ask || '').trim() || '더 명확하고 시각적으로 다시 설계해 주세요';
-  const idx = state.cur, api = settings.mode === 'api';
+  const idx = state.cur, api = settings.mode === 'api', sid = state.deck.slides[idx]?.id;
   await busy(btn, '고치는 중…', async () => {
     const { data } = await runAI({ title: `${idx + 1}장 고치기`, system: AI.slideSystem(state.deck.style), content: AI.slideUser(state.deck, idx, ask, api ? sources() : null), maxTokens: 8000, chatTip: sameChatTip,
       validate: d => { if (!d || (typeof d.layout !== 'string' && !Array.isArray(d.slides))) throw new Error('슬라이드 객체가 아닌 답이에요'); } });
-    const old = state.deck.slides[idx];
+    const at = state.deck.slides.findIndex(x => x.id === sid);
+    if (at < 0) { toast('기다리는 동안 그 장이 지워져서 적용하지 않았어요'); return; }
+    const old = state.deck.slides[at];
     const incoming = Array.isArray(data.slides) ? data.slides : [data];
     const fresh = normalize({ slides: incoming.map(x => ({ notes: incoming.length === 1 ? old.notes : '', seconds: incoming.length === 1 ? old.seconds : Math.round(old.seconds / incoming.length), ...x })) }).slides;
     snapshot();
-    state.deck.slides.splice(idx, 1, ...fresh);
-    syncAssets(); save(); state.cur = idx; renderThumbs(); renderCurrent();
-    toast(fresh.length > 1 ? `${idx + 1}장을 ${fresh.length}장으로 나눴어요 (↶로 되돌리기)` : `${idx + 1}장을 고쳤어요 (↶로 되돌리기)`);
+    state.deck.slides.splice(at, 1, ...fresh);
+    syncAssets(); save(); state.cur = at; renderThumbs(); renderCurrent();
+    toast(fresh.length > 1 ? `${at + 1}장을 ${fresh.length}장으로 나눴어요 (↶로 되돌리기)` : `${at + 1}장을 고쳤어요 (↶로 되돌리기)`);
     $('#redoText').value = '';
   });
 }
 async function reviseDeck(ask, btn) {
-  if (!ask?.trim()) return;
+  if (!ask?.trim()) return false;
+  let ok = false;
+  const rev0 = state.deckRev;
   await busy(btn, '고치는 중…', async () => {
     if (settings.mode === 'api') toast('덱 전체를 고치는 중… (30초~2분)', 120000);
     const { data, repaired } = await runAI({ title: '덱 전체 고치기', system: AI.reviseSystem(state.type, state.deck.style), content: AI.reviseUser(state.deck, ask, minutes()), chatTip: sameChatTip, validate: needSlides });
     const next = normalize(data), before = state.deck.slides.length;
     if ((repaired || next.slides.length < before - 1) && !confirm(`AI 답의 장 수가 ${before}장 → ${next.slides.length}장으로 줄었어요${repaired ? ' (답이 중간에 끊긴 것 같아요)' : ''}. 그래도 적용할까요?`)) { toast('적용하지 않았어요'); return; }
+    if (state.deckRev !== rev0 && !confirm('AI를 기다리는 동안 직접 고친 내용이 있어요. AI 답으로 바꾸면 그 수정은 사라져요(↶로 되돌릴 수 있어요). 적용할까요?')) { toast('적용하지 않았어요'); return; }
     snapshot();
     next.assets = state.deck.assets; next.brand = state.deck.brand; next.style = next.style || state.deck.style;
     state.deck = next; state.cur = Math.min(state.cur, next.slides.length - 1);
-    syncAssets(); save(); renderEditor(); toast('반영했어요 (↶로 되돌리기)');
-    $('#deckAsk').value = '';
+    syncAssets(); save(); renderEditor();
+    const ch = Array.isArray(data.changes) ? data.changes.map(c => parseInt(c?.slide, 10)).filter(n => n > 0) : [];
+    toast(ch.length ? `반영했어요 · 바뀐 장: ${[...new Set(ch)].join(', ')} (↶로 되돌리기)` : '반영했어요 (↶로 되돌리기)', 5000);
+    $('#deckAsk').value = ''; ok = true;
   });
+  return ok;
 }
 async function review(btn) {
   await busy(btn, '심사 중…', async () => {
@@ -421,8 +495,9 @@ function renderReview() {
   const r = state.review, box = $('#reviewBox');
   box.hidden = !r; if (!r) return;
   const sev = { high: '중요', mid: '보통', low: '사소' };
-  box.innerHTML = `<h2 class="h3">🧑‍🏫 심사위원 리뷰</h2><div class="review-score">${esc(r.score ?? '–')}<small> / 100</small></div><p class="fine">${esc(r.summary || '')}</p>`
-    + r.items.map((it, j) => `<div class="review-item ${it.done ? 'done' : ''}"><b class="${esc(it.severity)}">${sev[it.severity] || '참고'}</b>${it.slide ? `${esc(it.slide)}장 · ` : ''}${esc(it.issue)}${it.fix && it.slide ? `<br><button class="ghost sm" data-fix="${j}">${it.done ? '✓ 적용함' : '↻ 이대로 고치기'}</button>` : ''}</div>`).join('')
+  const bd = r.breakdown || {}, BD = [['requirements', '요구항목', 25], ['evidence', '증거', 25], ['story', '흐름', 20], ['sources', '근거', 15], ['time', '시간', 15]];
+  box.innerHTML = `<h2 class="h3">🧑‍🏫 심사위원 리뷰</h2><div class="review-score">${esc(r.score ?? '–')}<small> / 100</small></div>${Object.keys(bd).length ? `<div class="breakdown">${BD.map(([k, l, m]) => `<span>${l} <b>${esc(bd[k] ?? '–')}</b>/${m}</span>`).join('')}</div>` : ''}<p class="fine">${esc(r.summary || '')}</p>`
+    + r.items.map((it, j) => `<div class="review-item ${it.done ? 'done' : ''}"><b class="${esc(it.severity)}">${sev[it.severity] || '참고'}</b>${parseInt(it.slide, 10) > 0 ? `${esc(it.slide)}장 · ` : it.slide === 0 || it.slide === '0' ? '새 장 · ' : ''}${esc(it.issue)}${it.fix ? `<br><button class="ghost sm" data-fix="${j}">${it.done ? '✓ 적용함' : '↻ 이대로 고치기'}</button>` : ''}</div>`).join('')
     + (r.questions.length ? `<h2 class="h3" style="margin-top:12px">예상 질문</h2>${r.questions.map(q => `<div class="qa"><b>Q.</b> ${esc(q.q)}<p>A. ${esc(q.a)}</p></div>`).join('')}<button class="ghost sm" id="qaToNotes">마지막 장 대본에 넣기</button>` : '');
 }
 
@@ -448,7 +523,7 @@ function brandChanged() {
   Object.assign(b, { org: $('#bOrg').value.trim(), date: $('#bDate').value.trim(), nav: $('#bNav').checked, sources: $('#bSources').checked });
   delete b.label;
   if ($('#bDefault').checked) { const { date, ...keep } = b; try { localStorage.setItem('ss.brand', JSON.stringify(keep)); } catch {} }
-  save(); renderThumbs(); renderCurrent(false); accentNote();
+  save(); thumbsLater(); renderCurrent(false); accentNote();
 }
 async function logoData(file) {
   if (file.size < 250e3 && /image\/(png|svg\+xml|jpeg|webp)/.test(file.type)) return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
@@ -456,18 +531,17 @@ async function logoData(file) {
   c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return c.toDataURL('image/png');
 }
-const versions = () => { try { return JSON.parse(localStorage.getItem('ss.versions')) || []; } catch { return []; } };
-function renderVersions() {
-  const v = versions();
+const versions = async () => { try { return (await idb.get('versions')) || []; } catch { return []; } };
+async function pushVersion(item) { const v = await versions(); v.unshift(item); await idb.set('versions', v.slice(0, 20)); }
+async function renderVersions() {
+  const v = await versions();
   $('#verList').innerHTML = v.length ? v.map((x, i) => `<li><span><b>${esc(x.name)}</b><br><small>${esc(new Date(x.at).toLocaleString('ko-KR'))} · ${x.n}장</small></span><button class="ghost sm" data-vload="${i}">불러오기</button><button class="ghost sm" data-vdel="${i}">삭제</button></li>`).join('') : '<li>저장한 버전이 없어요</li>';
 }
-function saveVersion() {
-  const name = $('#verName').value.trim() || `버전 ${versions().length + 1}`, v = versions();
-  const item = { name, at: Date.now(), n: state.deck.slides.length, deck: state.deck };
-  v.unshift(item);
-  try { localStorage.setItem('ss.versions', JSON.stringify(v.slice(0, 8))); }
-  catch { try { item.deck = { ...state.deck, assets: {} }; localStorage.setItem('ss.versions', JSON.stringify(v.slice(0, 5))); toast('저장 공간이 부족해 그림은 빼고 저장했어요', 5000); } catch { toast('저장 공간이 부족해요. 프로젝트 파일(.json)로 저장해 주세요', 6000); return; } }
-  $('#verName').value = ''; renderVersions(); toast(`"${name}" 저장`);
+async function saveVersion() {
+  const name = $('#verName').value.trim() || `버전 ${(await versions()).length + 1}`;
+  try { await pushVersion({ name, at: Date.now(), n: state.deck.slides.length, deck: JSON.parse(JSON.stringify(state.deck)) }); }
+  catch { toast('저장 공간이 부족해요. 프로젝트 파일(.json)로 저장해 주세요', 6000); return; }
+  $('#verName').value = ''; await renderVersions(); toast(`"${name}" 저장`);
 }
 
 /* ---------- 이미지·차트 도구 ---------- */
@@ -483,13 +557,15 @@ function setImage(path) {
   syncAssets(); save(); renderThumbs(); renderCurrent();
 }
 function applyCsv() {
-  const s = state.deck.slides[state.cur], lines = $('#chartCsv').value.split(/\r?\n/).map(l => l.split(/\t|,/).map(x => x.trim())).filter(r => r.some(Boolean));
+  const raw = $('#chartCsv').value, sep = raw.includes('\t') ? '\t' : ',';
+  const s = state.deck.slides[state.cur], lines = raw.split(/\r?\n/).map(l => l.split(sep).map(x => x.trim())).filter(r => r.some(Boolean));
   if (!lines.length) return;
   const [head, ...rows] = lines;
   s.chart = { ...(s.chart || {}), type: $('#chartType').value, unit: $('#chartUnit').value.trim(),
     labels: rows.map(r => r[0]),
     series: head.slice(1).map((name, si) => ({ name, values: rows.map(r => parseFloat(String(r[si + 1] ?? '').replace(/[^\d.\-]/g, '')) || 0) })),
     highlight: $('#chartHi').value ? +$('#chartHi').value - 1 : undefined };
+  if (state.snapArmed) { snapshot(); state.snapArmed = false; }
   save(); renderCurrent(false);
 }
 
@@ -506,7 +582,7 @@ function renderPreflight() {
   items.push([!open, open ? `채워야 할 것 ${open}개 남음 (체크하면 사라져요)` : '채워야 할 것 모두 처리']);
   const todo = d.slides.flatMap((s, i) => (JSON.stringify(s).includes('확인 필요') ? [i + 1] : []));
   items.push([!todo.length, todo.length ? `[확인 필요] 남은 장: ${todo.join(', ')}` : '[확인 필요] 표시 없음']);
-  let fits = []; try { fits = measureFits(d, { theme: state.theme, asset: assetFor }); } catch {}
+  let fits = []; try { fits = fitsAll(d); } catch {}
   const over = fits.flatMap((f, i) => (f.overflow ? [i + 1] : []));
   items.push([!over.length, over.length ? `글이 넘치는 장: ${over.join(', ')} → "장 나누기" 또는 "더 짧게"` : '모든 장이 화면 안에 들어감']);
   const numNoSrc = d.slides.flatMap((s, i) => (['metrics', 'chart', 'table'].includes(s.layout) && !s.sources?.length ? [i + 1] : []));
@@ -535,15 +611,16 @@ const slideSig = d => d.slides.map(s => s.title || s.layout).join('|');
 const rehearsalFor = d => (state.rehearsal && state.rehearsal.sig === slideSig(d) && state.rehearsal.spent.length === d.slides.length ? state.rehearsal : null);
 const rehearsalAsk = () => { const rh = rehearsalFor(state.deck); return `실제 리허설에서 장별로 걸린 시간(초)입니다: ${state.deck.slides.map((s, i) => `${i + 1}장 계획 ${s.seconds} / 실제 ${rh.spent[i]}`).join(', ')}. 총 ${rh.total}초, 목표는 ${minutes() * 60}초입니다. 실제로 오래 걸린 장은 대본(notes)과 화면 글자를 줄이고, 필요하면 장을 합쳐 목표 시간에 맞춰 주세요. seconds는 실제 말하는 속도를 반영해 다시 정해 주세요.`; };
 function renderPrint() {
-  const d = deckOut(), opt = { theme: state.theme, asset: assetFor }, fits = measureFits(d, opt);
+  const d = deckOut(), opt = { theme: state.theme, asset: assetFor }, fits = measureFits(d, opt, fitCache);
   $('#print').innerHTML = d.slides.map((s, i) => slideHTML(d, s, i, d.slides.length, opt)).join('');
   [...$('#print').children].forEach((el, i) => { el.style.setProperty('--fit', fits[i].fit); el.style.setProperty('--tfit', fits[i].tfit); });
 }
 function exportPdf() { renderPrint(); setTimeout(() => window.print(), 400); }
 async function loadDemo(url = 'demo.json') {
+  await archiveAutosave();
   state.deck = normalize(await (await fetch(url)).json());
-  state.deck.brand ||= defaultBrand();
-  state.type = state.deck.type || 'capstone_mid'; state.cur = 0; state.review = null; state.undo = []; state.queue = [];
+  state.deck.brand ||= defaultBrand(); state.deck.demo = true;
+  state.type = state.deck.type || 'capstone_mid'; resetDeckState();
   show('step3');
 }
 function openSettings() { $('#apiKey').value = settings.key; $('#model').value = settings.model; $('#remember').checked = !!localStorage.getItem('ss.key'); $('#settings').showModal(); }
@@ -551,7 +628,7 @@ function syncMode() { $$('input[name=mode]').forEach(r => (r.checked = r.value =
 
 /* ---------- 이벤트: 1단계 ---------- */
 loadPrefs(); renderTypes(); syncMode();
-document.fonts?.ready.then(() => { if (state.deck && !$('#step3').hidden) renderCurrent(false); });
+document.fonts?.ready.then(() => { fitCache.clear(); if (state.deck && !$('#step3').hidden) { renderCurrent(false); scheduleFits(); } });
 $('#types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) pickType(b.dataset.t); });
 $$('input[name=style]').forEach(r => r.addEventListener('change', () => { state.style = r.value; state.styleTouched = true; if (!state.outlineTouched) $('#outlineFirst').checked = r.value === 'report' || minutes() >= 10; renderSummary(); savePrefs(); }));
 $('#outlineFirst').addEventListener('change', () => { state.outlineTouched = true; renderSummary(); savePrefs(); });
@@ -589,8 +666,9 @@ $('#projectInput').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const v = JSON.parse(await f.text()), deck = v.deck || v;
-    state.deck = normalize(deck); state.theme = v.theme || deck.theme || 'clean'; state.type = v.type || deck.type || 'auto';
-    if (v.minutes) $('#minutes').value = v.minutes; state.cur = 0; state.undo = []; show('step3');
+    const next = normalize(deck); await archiveAutosave(); delete next.demo;
+    state.deck = next; state.theme = v.theme || deck.theme || 'clean'; state.type = v.type || deck.type || 'auto';
+    if (v.minutes) $('#minutes').value = v.minutes; resetDeckState(); save(); show('step3');
   } catch (err) { toast('프로젝트 파일을 읽지 못했어요: ' + err.message, 5000); }
 });
 $$('[data-back]').forEach(b => b.addEventListener('click', () => show(b.dataset.back === '1' ? 'step1' : 'step3')));
@@ -632,10 +710,11 @@ $('#commentsBtn').addEventListener('click', () => { $('.menu').open = false; $('
 $('#commentsGo').addEventListener('click', e => { const t = $('#comments').value.trim(); if (!t) return; $('#commentsDlg').close(); reviseDeck(`다음 검토 의견을 모두 반영해 주세요. 반영하지 못한 의견은 gaps에 이유와 함께 남기세요:\n${t}`, e.currentTarget); });
 $('#versionsBtn').addEventListener('click', () => { $('.menu').open = false; renderVersions(); $('#versionsDlg').showModal(); });
 $('#verSave').addEventListener('click', saveVersion);
-$('#verList').addEventListener('click', e => {
-  const l = e.target.closest('[data-vload]'), dl = e.target.closest('[data-vdel]'), v = versions();
-  if (l) { snapshot(); state.deck = normalize(structuredClone(v[+l.dataset.vload].deck)); state.cur = 0; $('#versionsDlg').close(); save(); renderEditor(); toast(`"${v[+l.dataset.vload].name}" 불러옴 (↶로 되돌리기)`); }
-  if (dl) { v.splice(+dl.dataset.vdel, 1); localStorage.setItem('ss.versions', JSON.stringify(v)); renderVersions(); }
+$('#verList').addEventListener('click', async e => {
+  const l = e.target.closest('[data-vload]'), dl = e.target.closest('[data-vdel]'); if (!l && !dl) return;
+  const v = await versions();
+  if (l) { const it = v[+l.dataset.vload]; if (!it) return; snapshot(); state.deck = normalize(structuredClone(it.deck)); state.cur = 0; $('#versionsDlg').close(); save(); renderEditor(); toast(`"${it.name}" 불러옴 (↶로 되돌리기)`); }
+  if (dl) { v.splice(+dl.dataset.vdel, 1); try { await idb.set('versions', v); } catch {} renderVersions(); }
 });
 $('#brandBtn').addEventListener('click', openBrand);
 ['bOrg', 'bDate', 'bNav', 'bSources'].forEach(id => $('#' + id).addEventListener(id === 'bOrg' || id === 'bDate' ? 'input' : 'change', brandChanged));
@@ -647,9 +726,10 @@ $('#bLogoInput').addEventListener('change', async e => { const f = e.target.file
 $('#bLogoDel').addEventListener('click', () => { delete state.deck.brand.logo; logoPreview(); brandChanged(); });
 $('#undo').addEventListener('click', undo);
 $('#redoBtn').addEventListener('click', redo);
-$('#slideWrap').addEventListener('focusin', e => { if (e.target.dataset.k) snapshot(); });
+$('#slideWrap').addEventListener('focusin', e => { if (e.target.dataset.k) state.snapArmed = true; });
 $('#slideWrap').addEventListener('input', e => {
   const k = e.target.dataset.k; if (!k) return;
+  if (state.snapArmed) { snapshot(); state.snapArmed = false; }
   setPath(state.deck.slides[state.cur], k, e.target.innerText.trim()); save();
   if (k === 'title') { const sp = $(`#thumbs li[data-i="${state.cur}"] .th-meta span`); if (sp) sp.textContent = e.target.innerText.trim(); }
 });
@@ -668,7 +748,7 @@ $('#queueBar').addEventListener('click', e => {
   if (e.target.id === 'qClear') { state.queue = []; renderQueue(); }
   if (e.target.id === 'qSend') {
     const ask = `다음 요청을 모두 반영해 주세요:\n${state.queue.map((x, i) => `${i + 1}) ${x.scope === 'slide' ? `${x.idx + 1}장: ` : '덱 전체: '}${x.ask}`).join('\n')}`;
-    reviseDeck(ask, e.target).then(() => { state.queue = []; renderQueue(); });
+    reviseDeck(ask, e.target).then(ok => { if (ok) { state.queue = []; renderQueue(); } });
   }
 });
 $('#deckGo').addEventListener('click', e => reviseDeck($('#deckAsk').value, e.currentTarget));
@@ -689,9 +769,10 @@ $('.ed-head').addEventListener('click', e => {
   else if (op === 'del') { S.splice(i, 1); state.cur = Math.min(i, S.length - 1); toast('삭제했어요 (↶로 되돌리기)'); }
   save(); renderThumbs(); renderCurrent();
 });
-$('#notes').addEventListener('focus', snapshot);
-$('#notes').addEventListener('input', e => { state.deck.slides[state.cur].notes = e.target.value; save(); });
-$('#seconds').addEventListener('input', e => { state.deck.slides[state.cur].seconds = Math.max(5, +e.target.value || 30); save(); renderThumbs(); });
+$('#notes').addEventListener('focus', () => { state.snapArmed = true; });
+$('#notes').addEventListener('input', e => { if (state.snapArmed) { snapshot(); state.snapArmed = false; } state.deck.slides[state.cur].notes = e.target.value; save(); });
+let thumbsT = null; const thumbsLater = () => { clearTimeout(thumbsT); thumbsT = setTimeout(renderThumbs, 250); };
+$('#seconds').addEventListener('input', e => { state.deck.slides[state.cur].seconds = Math.max(5, +e.target.value || 30); save(); thumbsLater(); });
 $('#build').addEventListener('change', e => { state.deck.slides[state.cur].build = e.target.checked; save(); });
 $('#pickImage').addEventListener('click', openPicker);
 $('#clearImage').addEventListener('click', () => { snapshot(); state.deck.slides[state.cur].image = ''; syncAssets(); save(); renderCurrent(false); });
@@ -706,12 +787,14 @@ $('#pickInput').addEventListener('change', async e => {
 let csvT;
 ['chartCsv', 'chartUnit', 'chartHi'].forEach(id => $('#' + id).addEventListener('input', () => { clearTimeout(csvT); csvT = setTimeout(applyCsv, 350); }));
 $('#chartType').addEventListener('change', () => { applyCsv(); play($('#slideWrap .slide')); });
-$('#chartCsv').addEventListener('focus', snapshot);
+$('#chartCsv').addEventListener('focus', () => { state.snapArmed = true; });
 $('#reviewBox').addEventListener('click', e => {
   const b = e.target.closest('[data-fix]');
   if (b) {
     const it = state.review.items[+b.dataset.fix];
-    state.cur = Math.min(state.deck.slides.length - 1, Math.max(0, (+it.slide || 1) - 1)); renderCurrent();
+    const no = parseInt(String(it.slide), 10);
+    if (!(no > 0)) { if (settings.mode === 'chat') { chipRequest('deck', it.fix, '리뷰 반영'); it.done = true; renderReview(); return; } reviseDeck(it.fix, b).then(ok => { if (ok) { it.done = true; renderReview(); } }); return; }
+    state.cur = Math.min(state.deck.slides.length - 1, no - 1); renderCurrent();
     if (settings.mode === 'chat') { chipRequest('slide', it.fix, '리뷰 반영'); it.done = true; renderReview(); return; }
     redoSlide(it.fix, b).then(() => { it.done = true; renderReview(); });
   }
@@ -728,7 +811,7 @@ document.addEventListener('click', e => { const m = $('.menu'); if (m?.open && !
 $('#exHtml').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', () => { syncAssets(); return exportHtml(deckOut(), state.theme); }));
 $('#exPresent').addEventListener('click', () => present());
 $('#exRehearse').addEventListener('click', () => present(true));
-$('#exPptx').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', async () => { await document.fonts?.ready; return exportPptx(deckOut(), state.theme, assetFor, measureFits(deckOut(), { theme: state.theme, asset: assetFor })); }));
+$('#exPptx').addEventListener('click', e => busy(e.currentTarget, '만드는 중…', async () => { await document.fonts?.ready; const d = deckOut(); return exportPptx(d, state.theme, assetFor, fitsAll(d)); }));
 $('#exPdf').addEventListener('click', exportPdf);
 $('#exScript').addEventListener('click', () => exportScript(state.deck));
 $('#exJson').addEventListener('click', () => { syncAssets(); download(fname(state.deck, 'json'), new Blob([JSON.stringify({ deck: state.deck, theme: state.theme, type: state.type, minutes: minutes() }, null, 1)], { type: 'application/json' })); });
@@ -762,6 +845,11 @@ function textsOf(s) {
   (s.timeline || []).forEach(x => push([x.when, x.what].filter(Boolean).join(': ')));
   (s.table?.rows || []).forEach(r => push((r || []).filter(Boolean).join(': ')));
   (s.chart?.labels || []).forEach((l, j) => push(`${l}: ${s.chart.series?.[0]?.values?.[j] ?? ''}${s.chart.unit || ''}`));
+  (s.cards || []).forEach(c => push([c.title, c.desc].filter(Boolean).join(': ')));
+  (s.team || []).forEach(m => push([m.name, m.role].filter(Boolean).join(': ')));
+  (s.gantt?.tasks || []).forEach(x => push(`${x.task}: ${x.start}~${x.end}${s.gantt.unit || '주'}`));
+  (s.matrix?.points || []).forEach(x => push(x.label));
+  if (s.stat?.value) push(`${s.stat.value} ${s.stat.label || ''}`.trim());
   if (s.quote) push(s.quote);
   return [...new Set(out)];
 }
@@ -780,6 +868,12 @@ function convertLayout(s, to) {
       n.chart = { type: 'bar', labels: pts.map(x => x[0]), series: [{ name: s.title || '값', values: pts.map(x => x[1]) }] }; break;
     }
     case 'quote': n.quote = s.quote || items[0] || s.title || ''; n.bullets = items.slice(1, 2); break;
+    case 'cards': n.cards = items.slice(0, 6).map(t => { const [title, desc] = splitKV(t); return { title, desc }; }); break;
+    case 'team': n.team = items.slice(0, 8).map(t => { const [name, role] = splitKV(t); return { name, role }; }); break;
+    case 'stat': { const t = items.find(x => /\d/.test(x)) || items[0] || ''; const m = t.match(/[-+]?\d[\d,.]*\s*(%p|%|배|건|개|명|원|초|분|ms|fps|점)?/); n.stat = { value: m ? m[0].trim() : t.slice(0, 8), label: m ? t.replace(m[0], '').replace(/^[\s:·,-]+/, '') : t }; break; }
+    case 'gantt': n.gantt = { units: Math.max(4, items.length * 2), unit: '주', tasks: items.slice(0, 8).map((t, j) => ({ task: splitKV(t)[0], start: j * 2 + 1, end: j * 2 + 2 })) }; break;
+    case 'matrix': n.matrix = { x: { label: '가로 기준', low: '낮음', high: '높음' }, y: { label: '세로 기준', low: '낮음', high: '높음' }, points: items.slice(0, 6).map((t, j, a) => ({ label: splitKV(t)[0], x: (j + 1) / (a.length + 1), y: 0.3 + 0.4 * (j % 2) })) }; break;
+    case 'refs': n.bullets = items; break;
     case 'image': n.bullets = items.slice(0, 4); break;
     default: n.bullets = items;
   }
@@ -887,12 +981,20 @@ if (qs.has('demo')) {
 } else if (qs.has('selftest')) {
   import('./test/selftest.js').then(m => m.run({ state, readInputs, AI, normalize, deckOut, assetFor, show }));
 } else {
-  try {
-    const v = JSON.parse(localStorage.getItem('ss.v26'));
-    if (v?.deck?.slides?.length) {
+  (async () => {
+    try {
+      let v = await idb.get('autosave');
+      const old = !v && JSON.parse(localStorage.getItem('ss.v26') || 'null');
+      if (old?.deck?.slides?.length) { await idb.set('autosave', old); localStorage.removeItem('ss.v26'); v = old; }
+      if (!v?.deck?.slides?.length) return;
       const b = document.createElement('button'); b.className = 'ghost'; b.textContent = `↩ 이어서: ${String(v.deck.title || '지난 덱').slice(0, 18)}`;
-      b.onclick = () => { state.deck = normalize(v.deck); state.theme = v.theme || 'clean'; state.type = v.type || 'auto'; if (v.minutes) $('#minutes').value = v.minutes; if (v.req) $('#req').value = v.req; if (v.team) $('#team').value = v.team; state.rehearsal = v.rehearsal || null; state.cur = 0; show('step3'); };
+      b.onclick = async () => {
+        const cur = (await idb.get('autosave')) || v; // 누를 때 최신본
+        state.deck = normalize(cur.deck); state.theme = cur.theme || 'clean'; state.type = cur.type || 'auto';
+        if (cur.minutes) $('#minutes').value = cur.minutes; if (cur.req) $('#req').value = cur.req; if (cur.team) $('#team').value = cur.team;
+        state.rehearsal = cur.rehearsal || null; resetDeckState(); show('step3');
+      };
       $('.ab-in').insertBefore(b, $('#demo'));
-    }
-  } catch {}
+    } catch {}
+  })();
 }
