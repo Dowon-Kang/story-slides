@@ -2,9 +2,11 @@
 
 **자료를 넣으면, 발표가 됩니다.** 프로젝트 폴더·보고서·엑셀·과제 공지를 넣고 형식만 고르면, AI가 목차와 장표·대본·시간 배분을 짜고 검토와 리허설까지 돕습니다. 섹션 진행 표시·출처 각주·로고가 들어간 깔끔한 장표가 기본입니다.
 
-- 사이트: https://dowon-kang.github.io/story-slides/
-- 예시 덱: https://dowon-kang.github.io/story-slides/?demo
-- 예전 단계별 플레이북(v24): https://dowon-kang.github.io/story-slides/legacy/
+- 사이트: https://dowon-kang.github.io/STUDIO_REPO/
+- 예시 덱: https://dowon-kang.github.io/STUDIO_REPO/?demo
+- 단계별 플레이북(별도 저장소): https://dowon-kang.github.io/story-slides/
+
+이 저장소는 `Dowon-Kang/story-slides`의 v25 ~ v29(AI 자동 덱 생성기)를 분리한 것입니다. 이전 커밋 기록은 원래 저장소의 `studio` 브랜치에 있습니다.
 
 ## 쓰는 법
 1. **자료**: ZIP·폴더·파일을 페이지 어디에나 끌어다 놓기. 읽은 내용은 파일을 눌러 확인
