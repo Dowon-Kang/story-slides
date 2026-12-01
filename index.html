@@ -803,14 +803,14 @@ document.addEventListener('click', async e => {
   if (t.dataset.del !== undefined) { S.rows.splice(+t.dataset.del, 1); S.picks = null; renderRows(); renderAll(); }
   if (t.id === 'addRow') { S.rows.push({claim:'', mat:'', fr:'cards', sec:60}); renderRows(); renderAll(); $$('#rows input[data-f="claim"]').at(-1).focus(); }
   if (t.id === 'clearRows') {
-    if (!confirm('예시 내용을 지우고 빈 플로우 시트로 시작할까요?')) return;
+    if (!armed(t, '한 번 더 누르면 지웁니다')) return;
     Object.assign(S, {topic:'', audience:'', tone:'', minutes:10, rows:[{claim:'', mat:'', fr:'title', sec:40},{claim:'', mat:'', fr:'cards', sec:60},{claim:'', mat:'', fr:'summary', sec:40}], picks:null});
     fillFields(); renderRows(); renderAll();
   }
   if (t.dataset.save) download(t.dataset.name, PROMPTS[t.dataset.save]());
   if (t.id === 'dlKit') download('my-deck-kit.md', kit());
   if (t.id === 'resetAll') {
-    if (!confirm('적은 내용을 모두 지우고 예시 상태로 돌릴까요?')) return;
+    if (!armed(t, '한 번 더 누르면 모두 지웁니다')) return;
     S = structuredClone(DEFAULTS); renderRows(); renderChoices(); fillFields(); renderAll();
   }
   const th = t.closest('#pickBoard .thumb');
@@ -820,6 +820,12 @@ document.addEventListener('keydown', e => {
   const th = e.target.closest?.('#pickBoard .thumb');
   if (th && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); togglePick(+th.dataset.i); }
 });
+function armed(btn, msg) {
+  if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label; return true; }
+  btn.dataset.label = btn.textContent; btn.dataset.armed = '1'; btn.textContent = msg;
+  setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label; } }, 3000);
+  return false;
+}
 function togglePick(i) {
   let p = picks();
   if (p.includes(i)) p = p.filter(x => x !== i);
