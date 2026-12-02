@@ -173,6 +173,7 @@ details.more summary{cursor:pointer;font-weight:600;font-size:15px}
 .ways>li{counter-increment:w;padding-left:40px;position:relative;font-size:15px}
 .ways>li::before{content:counter(w);position:absolute;left:0;top:-4px;font:700 26px/1 var(--sans);color:var(--blue)}
 .ways b{display:block}
+.ways code{display:inline-block;font:400 13px var(--mono);background:var(--field);border:1px solid var(--rule);padding:3px 8px;margin-top:2px}
 .ways span{display:block;color:var(--graphite);font-size:14px;margin:2px 0 4px}
 .toolnote{margin-top:10px;font-size:14px;color:var(--graphite)}
 .kit{margin-top:96px;padding:40px;background:var(--ink);color:#E8ECF1}
@@ -218,7 +219,7 @@ footer ul{padding-left:18px;margin:8px 0 0}
     <li><a href="#s1">오늘의 목표</a></li>
     <li><a href="#s2">프레임 정하기</a></li>
     <li><a href="#s3">레퍼런스 고르기</a></li>
-    <li><a href="#s4">슬라이드에 맞게</a></li>
+    <li><a href="#s4">디자인 시스템 연결</a></li>
     <li><a href="#s5">대표 시안 3장</a></li>
     <li><a href="#s6">검수하고 고치기</a></li>
     <li><a href="#s7">전체 덱</a></li>
@@ -315,33 +316,35 @@ footer ul{padding-left:18px;margin:8px 0 0}
 
 <!-- 4 -->
 <section class="step" id="s4">
-  <div class="step-head"><div class="step-no">4</div><h2>슬라이드에 맞게 다듬기<span class="time">15분</span></h2><p>웹사이트용 DESIGN.md를 발표용으로 맞춥니다. 강의실에서 읽히는 글자 크기, 발표 PC에 있는 서체, 한 장에 한 곳만 쓰는 강조색. 붙여 넣은 DESIGN.md가 없으면 여기서 고른 색으로 새로 만듭니다.</p></div>
-  <p class="say">"웹사이트 디자인을 그대로 슬라이드에 쓰면 글자가 너무 작아요. 색과 느낌은 레퍼런스에서, 크기와 배치는 발표장에 맞게."</p>
+  <div class="step-head"><div class="step-no">4</div><h2>디자인 시스템 연결<span class="time">15분</span></h2><p>규칙을 프롬프트에 매번 적지 않습니다. 디자인은 DESIGN.md에, 디자인 감각은 스킬에, 학교 양식은 템플릿에 넣어 두면 AI가 알아서 읽습니다. 내 상황에 맞는 것만 하면 됩니다.</p></div>
+  <p class="say">"한 번 연결해 두면 대화를 새로 열어도 같은 디자인으로 나와요. 웹사이트용 DESIGN.md를 발표용으로 바꾸는 건 AI가 첫 메시지에서 알아서 합니다."</p>
   <div class="design">
     <div>
-      <div class="swatches">
-        <div class="swatch"><input type="color" data-k="bg" id="cBg"><label for="cBg">배경</label><span class="ratio" id="rBg"></span></div>
-        <div class="swatch"><input type="color" data-k="ink" id="cInk"><label for="cInk">글자</label><span class="ratio" id="rInk"></span></div>
-        <div class="swatch"><input type="color" data-k="acc" id="cAcc"><label for="cAcc">강조색 (한 장에 한 곳)</label><span class="ratio" id="rAcc"></span></div>
-      </div>
-      <h3>서체</h3>
-      <select data-k="font" id="font" aria-label="서체">
-        <option value="Pretendard">Pretendard (설치 필요, 깔끔한 고딕)</option>
-        <option value="Noto Sans KR">Noto Sans KR (설치 필요, 무난함)</option>
-        <option value="IBM Plex Sans KR">IBM Plex Sans KR (설치 필요, 기술 문서 느낌)</option>
+      <ol class="ways">
+        <li><b>Claude 프로젝트에 DESIGN.md 올리기</b><span>새 프로젝트를 만들고 3단계의 DESIGN.md를 파일로 올립니다. 그 프로젝트 안의 모든 대화가 같은 디자인을 씁니다.</span></li>
+        <li><b>디자인 스킬 켜기</b><span>AI 티를 줄이는 디자인 판단은 스킬에 들어 있습니다. Claude Code나 에이전트에서는 한 줄로 설치합니다.</span><code>npx skills add anthropics/skills --skill frontend-design</code></li>
+        <li><b>학교·학회 템플릿이 있다면</b><span>5단계에서 PowerPoint 애드인을 고르세요. 템플릿의 슬라이드 마스터를 읽어 그 양식대로 만듭니다.</span></li>
+      </ol>
+      <h3>발표 조건 두 가지</h3>
+      <label for="font">발표 PC에서 쓸 서체</label>
+      <select data-k="font" id="font">
         <option value="Malgun Gothic">맑은 고딕 (윈도우 기본, 설치 불필요)</option>
+        <option value="Pretendard">Pretendard (발표 PC에 설치 필요)</option>
+        <option value="Noto Sans KR">Noto Sans KR (발표 PC에 설치 필요)</option>
       </select>
-      <p class="toolnote">발표 PC에 그 서체가 없으면 PPTX에서 다른 서체로 바뀝니다. 발표 PC를 모르면 맑은 고딕이 안전합니다.</p>
-      <h3>글자 크기</h3>
+      <label style="margin-top:14px">발표 장소</label>
       <div class="choice" id="scale"></div>
-      <h3>AI 기본값 대신 이렇게</h3>
-      <div class="checks" id="bans"></div>
     </div>
     <div class="preview">
       <div class="slide" id="previewSlide"></div>
-      <p class="cap">플로우 첫 장 제목으로 그린 미리보기. 실제 결과는 AI와 도구에 따라 다릅니다.</p>
-      <h3>슬라이드 규칙 (AI에게 DESIGN.md와 함께 줌)</h3>
-      <div class="prompt" data-prompt="slideRules"></div>
+      <p class="cap">3단계 DESIGN.md의 색으로 그린 첫 장 미리보기.</p>
+      <details class="more"><summary>레퍼런스가 없다면: 색 직접 고르기</summary>
+        <div class="swatches" style="margin-top:12px">
+          <div class="swatch"><input type="color" data-k="bg" id="cBg"><label for="cBg">배경</label><span class="ratio" id="rBg"></span></div>
+          <div class="swatch"><input type="color" data-k="ink" id="cInk"><label for="cInk">글자</label><span class="ratio" id="rInk"></span></div>
+          <div class="swatch"><input type="color" data-k="acc" id="cAcc"><label for="cAcc">강조색</label><span class="ratio" id="rAcc"></span></div>
+        </div>
+      </details>
     </div>
   </div>
 </section>
@@ -458,8 +461,8 @@ const STRUCTURES = [
   {id:'bab', name:'Before → Bridge → After', for:'개선 제안, 서비스 소개', flow:'지금의 불편 → 바꾸는 방법 → 바뀐 모습'}
 ];
 const SCALES = {
-  big:  {name:'발표장용', desc:'제목 44pt, 본문 28pt, 캡션 20pt, 큰 숫자 120pt. 넓은 강의실 뒷자리까지', d:120,t:44,s:32,b:28,c:20},
-  std:  {name:'보통',     desc:'제목 36pt, 본문 24pt, 캡션 16pt, 큰 숫자 96pt. 세미나실, 화면 공유', d:96,t:36,s:28,b:24,c:16}
+  big:  {name:'넓은 강의실', desc:'제목 44pt, 본문 28pt. 뒷자리까지 읽히게', d:120,t:44,s:32,b:28,c:20},
+  std:  {name:'세미나실, 화면 공유', desc:'제목 36pt, 본문 24pt', d:96,t:36,s:28,b:24,c:16}
 };
 const BANS = [
   {avoid:'그라데이션, 그림자, 빛나는 효과', instead:'단색 면과 얇은 선으로 구분한다'},
@@ -617,7 +620,7 @@ function renderChoices() {
   const d = dirs();
   $('#dirPick').innerHTML = Object.entries(REDESIGN_DIRS).map(([k, v]) => `<label><input type="checkbox" data-dir="${k}" ${d.includes(k) ? 'checked' : ''}><span><b>${k}. ${v.name}</b> ${esc(v.what)}</span></label>`).join('');
   radioGroup($('#chosenDir'), 'chosenDir', Object.fromEntries([...d.map(k => [k, {n:`${k}. ${REDESIGN_DIRS[k].name}`, w:'비교 결과 이 방향으로'}]), ['', {n:'비교 건너뛰기', w:'DESIGN.md만으로 바로 3장'}]]), S.chosenDir, v => `<b>${v.n}</b><small>${v.w}</small>`);
-  checks($('#bans'), BANS.map(b => `${b.instead} (${b.avoid} 대신)`), 'bans'); checks($('#qa'), QA, 'qa'); checks($('#symptoms'), SYMPTOMS, 'symptoms');
+ checks($('#qa'), QA, 'qa'); checks($('#symptoms'), SYMPTOMS, 'symptoms');
   $('#frames').innerHTML = Object.entries(FRAMES).map(([k, f]) => `<figure>${slideHTML({claim:f.name, fr:k, mat:''})}<figcaption><b>${f.name}</b><span>${f.when}</span></figcaption></figure>`).join('');
 }
 
@@ -694,17 +697,13 @@ ${S.tone ? `${S.tone.replace(/[.。]$/, '')}.` : '차분하고 읽기 쉬운 발
 ## Typography
 - ${fontName()} 하나로 제목과 본문 모두, 굵기는 400과 700.`;
 }
-/* 발표용 보정: 어떤 DESIGN.md를 쓰든 함께 준다 */
-function slideRules() {
-  const sc = SCALES[S.scale], n = rows().length;
-  return `- 16:9, 1920×1080 기준. 가장자리 여백 96px, 12칸 그리드에 맞춘다.
-- 글자 크기 (pt): 큰 숫자 ${sc.d} / 제목 ${sc.t} / 본문 ${sc.b} / 캡션 ${sc.c}.${hasRef() ? ' 레퍼런스의 글자는 웹 크기라 이 크기로 키운다.' : ''} 넘치면 문장을 줄인다.
-- 서체: ${fontName()}${hasRef() ? '. 레퍼런스 서체는 느낌만 참고하고 발표 PC에서 열리는 이 서체로 쓴다' : ''}.
-- 색: ${hasRef() ? 'design_md의 색을 쓰되 ' : ''}강조색은 한 장에 한 곳, 그 장에서 가장 중요한 것에 쓴다.
-- 제목: flow의 주장 문장 그대로, 모두 왼쪽 정렬. 두 줄이면 뜻이 끊기는 곳에서 나눈다.
-- 한 장에 주인공 하나: 제목 하나와 본문 60자 이내, 시각 요소는 그 장의 숫자, 표, 도식. 해설은 대본이 맡는다.
-- 이웃한 장은 골격과 설명 방법을 다르게 (${n}장이면 ${Math.max(3, Math.min(7, Math.ceil(n * 0.6)))}가지 이상).
-${S.bans.filter(i => [0, 4, 5].includes(i)).map(i => `- ${BANS[i].instead}.`).join('\n')}${hasRef() ? '\n- 레퍼런스 브랜드의 로고, 이름, 고유 그림은 빼고 스타일만 쓴다.' : ''}`;
+/* 발표 조건: 규칙 목록 대신 AI가 DESIGN.md를 발표용으로 바꿀 때 쓸 값만 */
+function slideConditions() {
+  const sc = SCALES[S.scale];
+  return `- 16:9, 1920×1080
+- 글자 크기 (pt): 큰 숫자 ${sc.d}, 제목 ${sc.t}, 본문 ${sc.b}, 캡션 ${sc.c} (${sc.name})
+- 서체: ${fontName()} (발표 PC에서 열리는 서체)
+- 강조색은 한 장에 한 곳`;
 }
 
 /* HTML 먼저: 시안은 HTML로 받아 바로 보고 고치고, 마음에 들면 PPTX로 바꾼다 */
@@ -717,7 +716,7 @@ const TOOL_HEAD = {
 const sortedPicks = () => picks().slice().sort((a, b) => a - b);
 const dirs = () => (S.dirs && S.dirs.length === 2 ? S.dirs : DIR_BY_STRUCTURE[S.structure] || ['C', 'A']);
 const dirText = k => `${k}. ${REDESIGN_DIRS[k].name}: ${REDESIGN_DIRS[k].what}`;
-const SIZE_PRIORITY = '방향은 구도와 정보 표현 방식이다. 색과 글자 느낌은 design_md, 글자 크기는 slide_rules를 따른다.';
+const SIZE_PRIORITY = '방향은 구도와 정보 표현 방식이고, 색과 글자는 발표용 DESIGN.md를 따른다.';
 function contextBlock() {
   return `<context>
 내가 직접 짠 발표 흐름이 있다. 흐름과 주장 문장은 그대로 두고 화면을 만드는 단계다.
@@ -732,10 +731,9 @@ ${flowText()}
 ${designMd()}
 </design_md>
 
-<slide_rules>
-${slideRules()}
-</slide_rules>
-색, 글자 느낌, 간격은 design_md를, 크기와 배치는 slide_rules를 따른다.`;
+<slide_conditions>
+${slideConditions()}
+</slide_conditions>`;
 }
 const titleRule = '제목은 flow의 주장 문장 그대로, 표지까지 모두 왼쪽 정렬한다. 두 줄이 되면 뜻이 끊기는 곳에서 나눠 마지막 줄이 한 단어로 끝나지 않게 한다.';
 function compareDirs() {
@@ -751,7 +749,7 @@ ${SIZE_PRIORITY}
 </directions>
 
 <instructions>
-1. 먼저 design_md에서 읽은 디자인을 세 줄로 요약한다: 분위기, 색의 역할, 글자 위계.
+1. design_md를 slide_conditions에 맞춘 발표용 DESIGN.md로 바꿔 먼저 보여 준다. 같은 형식으로, 색과 분위기는 살리고 글자 크기와 서체는 조건대로, 웹 컴포넌트 규칙과 브랜드 로고·이름은 뺀다. 이후 모든 장은 이 발표용 DESIGN.md를 따른다.
 2. 두 방향으로 같은 대표 장 두 개(${a + 1}장, ${b + 1}장)를 만든다. 주장, 숫자, 자료는 그대로 두고 시각 구조와 배치만 방향에 맞게 새로 짠다.
 3. 주제에서 물건, 행동, 문서 세 가지를 뽑아 청중에게 맞는 시각 은유 하나를 정한다.
 4. 두 방향은 정보 흐름과 시각 중심부터 각자 새로 구성한다.
@@ -765,7 +763,7 @@ function draft3() {
   const R = rows(), p = sortedPicks();
   const perSlide = p.map(i => `   - ${i + 1}장 (${FRAMES[R[i].fr].name}): ${FRAME_GUIDE[R[i].fr]}`).join('\n');
   const chosen = S.chosenDir && REDESIGN_DIRS[S.chosenDir];
-  return chosen ? `${S.chosenDir} 방향으로 가자. 앞에서 준 flow, design_md, slide_rules를 그대로 쓴다.
+  return chosen ? `${S.chosenDir} 방향으로 가자. 앞에서 만든 발표용 DESIGN.md와 flow를 그대로 쓴다.
 
 <direction>
 ${dirText(S.chosenDir)}${S.chosenDir === 'A' ? `\n${EDITORIAL_RULES}` : ''}
@@ -784,7 +782,7 @@ ${perSlide}
 ${contextBlock()}
 
 <instructions>
-1. 먼저 design_md에서 읽은 디자인을 세 줄로 요약한다: 분위기, 색의 역할, 글자 위계.
+1. design_md를 slide_conditions에 맞춘 발표용 DESIGN.md로 바꿔 먼저 보여 준다. 같은 형식으로, 색과 분위기는 살리고 글자 크기와 서체는 조건대로, 웹 컴포넌트 규칙과 브랜드 로고·이름은 뺀다. 이후 모든 장은 이 발표용 DESIGN.md를 따른다.
 2. flow에서 ${p.map(i => i + 1).join(', ')}번, 세 장만 먼저 만든다.
 3. 장마다 주인공 요소 하나를 크게, 나머지는 작게 둔다.
 ${perSlide}
@@ -849,7 +847,7 @@ function extractRules() {
 - 서체는 비슷한 무료 한글 서체로 제안하고, 이미지에서 확실하지 않은 값은 추정이라고 표시한다.
 </instructions>`;
 }
-const PROMPTS = {designMd, slideRules, draft3, fixOne, fullDeck, extractRules, compareDirs, toPptx};
+const PROMPTS = {designMd, draft3, fixOne, fullDeck, extractRules, compareDirs, toPptx};
 
 function renderPrompts() {
   $$('[data-prompt]').forEach(el => {
@@ -866,7 +864,7 @@ function renderMeter() {
     true,
     rows().length >= 3 && rows().every(r => r.fr),
     S.refMd.trim().length > 40,
-    S.bans.length > 0,
+    true,
     picks().length === 3,
     S.qa.length === QA.length,
     S.qa.length === QA.length,
