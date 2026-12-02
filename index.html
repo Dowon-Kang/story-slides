@@ -166,6 +166,7 @@ button.b:hover{background:var(--blue);border-color:var(--blue);color:#fff}
 .preview .slide .t{font-size:5.4cqw}
 .preview .cap{margin-top:8px;font-size:13px;color:var(--graphite)}
 
+kbd{font:400 13px var(--mono);border:1px solid var(--rule);border-bottom-width:2px;padding:0 5px;border-radius:2px;background:var(--field)}
 .toolnote{margin-top:10px;font-size:14px;color:var(--graphite)}
 .kit{margin-top:96px;padding:40px;background:var(--ink);color:#E8ECF1}
 .kit h2{font-size:26px}
@@ -323,20 +324,26 @@ footer ul{padding-left:18px;margin:8px 0 0}
     </div>
   </div>
 
-  <h3>영상이 레퍼런스라면: 통째로 말고 장면만</h3>
-  <p class="small" style="max-width:44em">남의 유튜브 영상을 내려받아 통째로 넘기는 건 권하지 않습니다. 플랫폼 약관과 저작권 문제가 있고, 슬라이드에 필요한 정보는 몇 장면이면 충분합니다. 원하는 움직임이 나오는 곳에서 <b>장면 4~6장을 캡처</b>하고, 아래처럼 <b>타이밍을 글로</b> 적어 함께 주세요. 링크도 같이 붙이면 됩니다.</p>
-  <table class="cue">
-    <thead><tr><th>시점</th><th>무엇이</th><th>어떻게</th><th>길이</th></tr></thead>
-    <tbody>
-      <tr><td>0.0초</td><td>제목</td><td>왼쪽에서 밀려 들어옴</td><td>0.3초</td></tr>
-      <tr><td>0.4초</td><td>숫자</td><td>0부터 올라감</td><td>0.8초</td></tr>
-      <tr><td>1.4초</td><td>나머지 항목</td><td>흐리게 바뀌고 숫자만 남음</td><td>0.2초</td></tr>
-    </tbody>
-  </table>
+  <h3>링크만으로는 안 되고, 화면 캡처가 필요합니다</h3>
+  <p class="small" style="max-width:44em">Claude가 링크를 열면 페이지의 <b>글자만</b> 읽어 옵니다. 디자인 사이트는 대부분 그림이라 링크로는 색도 배치도 전달되지 않습니다. 마음에 드는 화면을 <b>스크린샷으로 찍어 첨부</b>하고, 링크는 출처 기록용으로만 남기세요.</p>
+
+  <h3>영상이 레퍼런스라면: 프레임 분석은 영상을 보는 AI에게</h3>
+  <p class="small" style="max-width:44em">Claude는 영상 파일을 받지 못합니다. 대신 이미지는 한 번에 여러 장 받습니다. 그래서 두 단계로 나눕니다.</p>
+  <ol class="small" style="max-width:44em">
+    <li><b>움직임 분석은 Gemini에게</b>: 유튜브 링크를 그대로 주면 영상을 보고 장면표를 만들어 줍니다. 내려받을 필요가 없습니다. 다만 대략 1초에 한 장면씩 보기 때문에, 0.3초짜리 전환처럼 빠른 움직임은 정확하지 않습니다.</li>
+    <li><b>생김새는 캡처 4~6장으로</b>: 원하는 장면에서 영상을 멈추고 캡처합니다. 유튜브는 멈춘 상태에서 <kbd>,</kbd> <kbd>.</kbd> 키로 한 프레임씩 움직일 수 있어서, 빠른 전환의 길이도 직접 셀 수 있습니다.</li>
+    <li>Gemini가 만든 장면표와 캡처를 Claude에게 함께 주면, 슬라이드 모션으로 옮겨 줍니다.</li>
+  </ol>
+  <div class="cols" style="margin-top:16px">
+    <div><label for="video">유튜브 링크</label><input type="url" id="video" data-k="video" placeholder="https://www.youtube.com/watch?v=..."></div>
+    <div><label for="videoRange">볼 구간 (선택)</label><input type="text" id="videoRange" data-k="videoRange" placeholder="예: 0:30~0:45"></div>
+  </div>
+  <p class="small muted" style="margin-top:12px">Gemini에 붙여 넣기</p>
+  <div class="prompt" data-prompt="motion"></div>
 
   <div class="cols" style="margin-top:32px">
     <div>
-      <label for="refLinks">고른 레퍼런스 링크</label>
+      <label for="refLinks">레퍼런스 출처 링크 (기록용, 캡처는 따로 첨부)</label>
       <textarea id="refLinks" data-k="refLinks" placeholder="한 줄에 하나씩"></textarea>
     </div>
     <div>
@@ -350,13 +357,13 @@ footer ul{padding-left:18px;margin:8px 0 0}
   <h3>막히면 AI에게 맡길 두 가지</h3>
   <div class="cols">
     <div><p class="small muted">레퍼런스 후보 찾기 (고르는 건 내가)</p><div class="prompt" data-prompt="findRefs"></div></div>
-    <div><p class="small muted">캡처한 레퍼런스에서 규칙 뽑기 (스크린샷 첨부)</p><div class="prompt" data-prompt="extractRules"></div></div>
+    <div><p class="small muted">캡처한 레퍼런스를 DESIGN.md로 정리 (스크린샷 첨부)</p><div class="prompt" data-prompt="extractRules"></div></div>
   </div>
 </section>
 
 <!-- 4 -->
 <section class="step" id="s4">
-  <div class="step-head"><div class="step-no">4</div><h2>디자인 규칙 다섯 줄<span class="time">15분</span></h2><p>레퍼런스에서 뽑은 규칙이 AI에게 주는 디자인 설명서, <code>DESIGN.md</code>가 됩니다. 색을 바꾸면 오른쪽 미리보기와 위 스토리보드가 같이 바뀝니다.</p></div>
+  <div class="step-head"><div class="step-no">4</div><h2>디자인 규칙 다섯 줄<span class="time">15분</span></h2><p>레퍼런스에서 뽑은 규칙이 AI에게 주는 디자인 설명서, <code>DESIGN.md</code>가 됩니다. Google Labs가 공개한 형식(맨 위 YAML 토큰, 아래 정해진 순서의 설명)으로 만들어서 Claude, Gemini, Cursor 어디에 넣어도 같은 뜻으로 읽힙니다. 색을 바꾸면 미리보기와 스토리보드가 같이 바뀝니다.</p></div>
   <p class="say">"다섯 번째, 쓰지 않을 것이 제일 중요해요. AI는 하지 말라고 하지 않으면 이걸 다 넣어요."</p>
   <div class="design">
     <div>
@@ -396,7 +403,7 @@ footer ul{padding-left:18px;margin:8px 0 0}
   <h3>어디서 만들까</h3>
   <div class="choice" id="tools"></div>
 
-  <h3>첫 메시지 (레퍼런스 이미지와 DESIGN.md를 함께 첨부)</h3>
+  <h3>첫 메시지 (레퍼런스 스크린샷을 같이 첨부)</h3>
   <div class="prompt" data-prompt="draft3"></div>
   <p class="toolnote">나온 세 장을 레퍼런스 옆에 놓고 비교하세요. 다르면 "예쁘게" 대신 "여백을 두 배로", "본문은 회색으로"처럼 눈에 보이는 말로 요청합니다.</p>
 </section>
@@ -464,6 +471,9 @@ footer ul{padding-left:18px;margin:8px 0 0}
     <li><a href="https://www.leadwithai.co/guides/claude-slides">Claude Slides 안내 (2026-11-14)</a>: 발표는 Claude Slides, 디자인·프로토타입은 Claude Design</li>
     <li><a href="https://deckary.com/blog/claude-slides">Claude Slides 내보내기 정리 (2026-11-01 확인)</a>: PDF, HTML, PNG, PowerPoint, Google Slides</li>
     <li><a href="https://claude.com/docs/office-agents/powerpoint">Claude for PowerPoint 공식 문서</a>: 슬라이드 마스터를 읽어 템플릿대로 생성</li>
+    <li><a href="https://github.com/google-labs-code/design.md">DESIGN.md 규격 (Google Labs)</a>: YAML 토큰과 섹션 순서, <code>npx @google/design.md lint</code>로 검사</li>
+    <li><a href="https://support.claude.com/en/articles/8241126-upload-files-to-claude">Claude 업로드 가능 파일</a>: 문서와 이미지 (영상은 없음)</li>
+    <li><a href="https://ai.google.dev/gemini-api/docs/video-understanding">Gemini 영상 이해</a>: 공개 유튜브 링크를 직접 입력</li>
     <li><a href="https://github.com/vercel-labs/skills">skills CLI</a>: <code>npx skills add</code>로 여러 에이전트에 스킬 설치</li>
   </ul>
 </footer>
@@ -488,10 +498,27 @@ const STRUCTURES = [
   {id:'bab', name:'Before → Bridge → After', for:'개선 제안, 서비스 소개', flow:'지금의 불편 → 바꾸는 방법 → 바뀐 모습'}
 ];
 const SCALES = {
-  big:  {name:'발표장용', desc:'제목 44pt, 본문 28pt, 캡션 20pt. 넓은 강의실 뒷자리까지', t:44,s:32,b:28,c:20},
-  std:  {name:'보통',     desc:'제목 36pt, 본문 24pt, 캡션 16pt. 세미나실, 화면 공유', t:36,s:28,b:24,c:16}
+  big:  {name:'발표장용', desc:'제목 44pt, 본문 28pt, 캡션 20pt, 큰 숫자 120pt. 넓은 강의실 뒷자리까지', d:120,t:44,s:32,b:28,c:20},
+  std:  {name:'보통',     desc:'제목 36pt, 본문 24pt, 캡션 16pt, 큰 숫자 96pt. 세미나실, 화면 공유', d:96,t:36,s:28,b:24,c:16}
 };
-const BANS = ['그라데이션, 그림자, 빛나는 효과','이모지, 의미 없는 장식 아이콘','아이콘+소제목+두 줄 설명 카드를 나란히 놓는 구성의 반복','모든 내용 가운데 정렬, 좌우 대칭','보라·파랑 계열의 흔한 기본 색','"혁신적인", "핵심 인사이트" 같은 내용 없는 문구, 채우기용 불릿'];
+const BANS = [
+  {avoid:'그라데이션, 그림자, 빛나는 효과', instead:'단색 면과 얇은 선으로 구분한다'},
+  {avoid:'이모지, 의미 없는 장식 아이콘', instead:'그 장의 실제 숫자, 도식, 사진을 시각 요소로 쓴다'},
+  {avoid:'아이콘+소제목+두 줄 설명 카드를 나란히 놓는 구성의 반복', instead:'장마다 주인공 요소 하나를 크게 두고 나머지는 작게 둔다'},
+  {avoid:'모든 내용 가운데 정렬, 좌우 대칭', instead:'왼쪽 정렬하고 한쪽에 넓은 여백을 남긴다'},
+  {avoid:'보라·파랑 그라데이션 같은 흔한 기본 색', instead:'DESIGN.md의 colors에 있는 색만 쓴다'},
+  {avoid:'"혁신적인", "핵심 인사이트" 같은 빈 문구, 채우기용 불릿', instead:'자료에 있는 구체적인 숫자와 이름으로 쓴다'}
+];
+const FRAME_GUIDE = {
+  title:'제목 문장이 화면의 주인공. 크게, 왼쪽 위에서 시작하고 아래쪽은 비워 둔다',
+  cards:'항목 2~4개를 같은 크기로 두되, 가장 중요한 하나만 강조색',
+  big:'숫자 하나를 display 크기로, 강조색으로. 숫자의 뜻은 body 크기 한 줄',
+  process:'단계를 왼쪽에서 오른쪽으로. 지금 말하는 단계만 강조색',
+  compare:'두 칸을 나란히. 권하는 쪽만 강조색, 같은 기준으로 비교',
+  chart:'차트 하나가 주인공. 결론에 해당하는 막대나 점만 강조색, 나머지는 회색',
+  quote:'인용 문장을 크게, 누가 말했는지 작게. 따옴표 외 장식 없음',
+  summary:'핵심 2~3줄과 요청 하나. 요청에만 강조색'
+};
 const TOOLS = {
   chat:   {name:'Claude 채팅 (무료 가능)', desc:'파일 생성으로 PPTX를 바로 받습니다'},
   slides: {name:'Claude Slides (Pro 이상)', desc:'화면에서 직접 고치고 PPTX·PDF로 내보냅니다'},
@@ -499,7 +526,7 @@ const TOOLS = {
   code:   {name:'Claude Code + HTML 슬라이드 스킬', desc:'모션까지 원할 때. PPTX 변환은 6단계에서 꼭 확인'}
 };
 const QA = ['서체가 지정한 것으로 보인다 (다른 서체로 바뀌지 않았다)','글자가 상자나 슬라이드 밖으로 나가거나 다른 것과 겹치지 않는다','한 줄이던 제목이 두 줄로 꺾이지 않았다','글자를 눌러 고칠 수 있다 (그림으로 박혀 있지 않다)','노트북을 팔 길이만큼 떼고 봐도 읽힌다'];
-const SYMPTOMS = ['제목이 두 줄로 꺾여 본문을 덮는다','글자가 상자나 슬라이드 밖으로 나간다','서체가 다른 것으로 바뀌어 보인다','글자가 그림으로 박혀 있어 고칠 수 없다','글자가 작아 뒤에서 안 읽힌다','카드가 나란히 늘어선 AI 같은 구성이다','모든 것이 가운데 정렬, 대칭이다','강조색이 여러 곳에 쓰였다','그라데이션이나 그림자가 들어갔다'];
+const SYMPTOMS = ['제목이 두 줄로 꺾여 본문을 덮는다','제목이 가운데 정렬로 바뀌었다','한 단어만 다음 줄로 넘어간 줄이 있다','글자가 상자나 슬라이드 밖으로 나간다','서체가 다른 것으로 바뀌어 보인다','글자가 그림으로 박혀 있어 고칠 수 없다','글자가 작아 뒤에서 안 읽힌다','카드가 나란히 늘어선 AI 같은 구성이다','모든 것이 가운데 정렬, 대칭이다','강조색이 여러 곳에 쓰였다','그라데이션이나 그림자가 들어갔다'];
 
 const EXAMPLE = {
   topic:'손글씨 답안 채점 자동화 (예시)', audience:'캡스톤 중간 심사 교수님 3명', minutes:6, tone:'차분하고 숫자가 잘 보이게', structure:'psp',
@@ -513,7 +540,7 @@ const EXAMPLE = {
     {claim:'다음 학기 두 과목에 시범 적용한다', mat:'일정표', fr:'summary', sec:40}
   ]
 };
-const DEFAULTS = {...EXAMPLE, refLinks:'', why1:'', why2:'', why3:'', bg:'#FFFFFF', ink:'#1C232B', acc:'#1F5FBF', font:'Malgun Gothic', scale:'big', bans:BANS.map((_,i)=>i), tool:'chat', picks:null, qa:[], symptoms:[], fixNo:'', fixNote:''};
+const DEFAULTS = {...EXAMPLE, refLinks:'', why1:'', why2:'', why3:'', bg:'#FFFFFF', ink:'#1C232B', acc:'#1F5FBF', font:'Malgun Gothic', scale:'big', bans:BANS.map((_,i)=>i), video:'', videoRange:'', tool:'chat', picks:null, qa:[], symptoms:[], fixNo:'', fixNote:''};
 
 const KEY = 'ss-class-v1';
 let S;
@@ -618,7 +645,7 @@ function renderChoices() {
   radioGroup($('#scale'), 'scale', SCALES, S.scale, s => `<b>${s.name}</b><small>${s.desc}</small>`);
   radioGroup($('#tools'), 'tool', TOOLS, S.tool, t => `<b>${t.name}</b><small>${t.desc}</small>`);
   const checks = (el, list, key) => el.innerHTML = list.map((t, i) => `<label><input type="checkbox" data-list="${key}" value="${i}" ${S[key].includes(i) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('');
-  checks($('#bans'), BANS, 'bans'); checks($('#qa'), QA, 'qa'); checks($('#symptoms'), SYMPTOMS, 'symptoms');
+  checks($('#bans'), BANS.map(b => `${b.avoid} → 대신 ${b.instead}`), 'bans'); checks($('#qa'), QA, 'qa'); checks($('#symptoms'), SYMPTOMS, 'symptoms');
   $('#frames').innerHTML = Object.entries(FRAMES).map(([k, f]) => `<figure>${slideHTML({claim:f.name, fr:k, mat:''})}<figcaption><b>${f.name}</b><span>${f.when}</span></figcaption></figure>`).join('');
 }
 
@@ -637,114 +664,186 @@ function renderContrast() {
 /* ---------- prompt text ---------- */
 const st = () => STRUCTURES.find(s => s.id === S.structure) || STRUCTURES[0];
 const fontName = () => S.font === 'Malgun Gothic' ? '맑은 고딕' : S.font;
+const fontFamily = () => S.font === 'Malgun Gothic' ? 'Malgun Gothic' : S.font;
+function mix(a, b, t) { const p = h => h.replace('#', '').match(/../g).map(x => parseInt(x, 16)); const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v * (1 - t) + B[i] * t).toString(16).padStart(2, '0')).join('').toUpperCase(); }
+const yq = v => `"${String(v).replace(/"/g, "'")}"`;
 function infoText() {
-  return `[발표 정보]\n주제: ${S.topic || '(미정)'}\n청중: ${S.audience || '(미정)'}\n시간: ${S.minutes || '?'}분, ${rows().length}장\n뼈대: ${st().name} (${st().flow})${S.tone ? `\n원하는 느낌: ${S.tone}` : ''}`;
+  return `주제: ${S.topic || '(미정)'}\n청중: ${S.audience || '(미정)'}\n시간: ${S.minutes || '?'}분, ${rows().length}장\n뼈대: ${st().name} (${st().flow})${S.tone ? `\n원하는 느낌: ${S.tone}` : ''}`;
 }
 function flowText() {
-  return `[플로우] 내가 직접 짠 것. 순서와 주장 문장은 바꾸지 말 것\n` + rows().map((r, i) => `${i + 1}. ${r.claim} | 프레임: ${FRAMES[r.fr].name} | 자료: ${r.mat || '-'} | ${r.sec || '?'}초`).join('\n');
+  return rows().map((r, i) => `${i + 1}. ${r.claim} | 프레임: ${FRAMES[r.fr].name} | 자료: ${r.mat || '-'} | ${r.sec || '?'}초`).join('\n');
 }
 function why() { return [S.why1, S.why2, S.why3].filter(x => x && x.trim()); }
+function links() { return S.refLinks.split('\n').map(x => x.trim()).filter(Boolean); }
+
+/* DESIGN.md: Google Labs 공개 규격(YAML 토큰 + 정해진 순서의 ## 섹션). 1920×1080 기준 px, 2px = 1pt */
 function designMd() {
-  const sc = SCALES[S.scale];
-  const links = S.refLinks.split('\n').map(x => x.trim()).filter(Boolean);
-  return `# DESIGN.md: ${S.topic || '내 발표'}
+  const sc = SCALES[S.scale], muted = mix(S.ink, S.bg, 0.45), line = mix(S.ink, S.bg, 0.82);
+  const ty = (k, pt, w, lh) => `  ${k}:\n    fontFamily: ${yq(fontFamily())}\n    fontSize: ${pt * 2}px\n    fontWeight: ${w}\n    lineHeight: ${lh}`;
+  return `---
+version: alpha
+name: ${yq(S.topic || '내 발표')}
+description: ${yq(`16:9 발표 슬라이드, 1920×1080 기준 (2px = 1pt). ${S.tone || ''}`.trim())}
+colors:
+  primary: "${S.ink}"
+  background: "${S.bg}"
+  accent: "${S.acc}"
+  muted: "${muted}"
+  line: "${line}"
+typography:
+${ty('display', sc.d, 700, 1.0)}
+${ty('title', sc.t, 700, 1.2)}
+${ty('subtitle', sc.s, 700, 1.3)}
+${ty('body', sc.b, 400, 1.5)}
+${ty('caption', sc.c, 400, 1.4)}
+spacing:
+  margin: 96px
+  gutter: 24px
+  columns: 12
+rounded:
+  none: 0px
+---
 
-## 색
-- 배경 ${S.bg}
-- 글자 ${S.ink} (보조 글자는 같은 색을 옅게)
-- 강조 ${S.acc}: 한 장에 한 곳, 그 장에서 가장 중요한 것에만
+## Overview
+${S.tone ? `원하는 느낌: ${S.tone.replace(/[.。]$/, '')}.` : '차분하고 읽기 쉬운 발표.'} 한 장에 주장 하나, 제목은 그 주장 문장 그대로 쓴다.
 
-## 서체
-- ${fontName()} 하나로 제목과 본문 모두. 굵기는 보통과 굵게 두 가지만
-- 글자는 모두 텍스트 상자로 (그림으로 넣지 않는다)
+## Colors
+- background와 primary가 기본. 보조 글자는 muted, 구분선은 line.
+- accent는 한 장에 한 곳, 그 장에서 가장 중요한 것에만 쓴다.
 
-## 글자 크기 (16:9 기준)
-- 제목 ${sc.t}pt / 부제 ${sc.s}pt / 본문 ${sc.b}pt / 캡션 ${sc.c}pt. 이 밖의 크기는 쓰지 않는다
-- 넘치면 글자를 줄이지 말고 문장을 줄이거나 장을 나눈다
+## Typography
+- ${fontName()} 하나로 제목과 본문 모두. 굵기는 400과 700 두 가지.
+- 크기는 title ${sc.t}pt, subtitle ${sc.s}pt, body ${sc.b}pt, caption ${sc.c}pt 네 단계만 쓴다. display ${sc.d}pt는 빅 넘버 장의 숫자 하나에만 쓴다.
+- 본문이 ${sc.b}pt보다 작아지면 글자를 줄이지 말고 문장을 줄인다.
+- 글자는 모두 편집 가능한 텍스트 상자로 넣는다.
 
-## 배치
-- 왼쪽 정렬이 기본. 12칸 그리드에 맞추고 가장자리 여백을 넉넉히
-- 한 장에 주장 하나. 제목은 플로우의 주장 문장 그대로
-- 같은 배치가 세 장 연속되지 않게
+## Layout
+- 12칸 그리드, 가장자리 여백 96px(48pt). 제목을 포함한 모든 글자는 왼쪽 정렬.
+- 두 줄짜리 제목은 뜻이 끊기는 곳에서 나누고, 마지막 줄에 한 단어만 남기지 않는다.
+- 내용이 넘치면 글자를 줄이지 않고 문장을 줄이거나 장을 나눈다.
+- 같은 배치가 세 장 연속되지 않게 한다.
 
-## 쓰지 않는 것
-${S.bans.map(i => `- ${BANS[i]}`).join('\n') || '- (없음)'}
+## Shapes
+- 모서리는 직각. 그림자와 그라데이션 없이 단색 면과 선으로 구분한다.
 
-## 레퍼런스
-${links.length ? links.map(l => `- ${l}`).join('\n') : '- (첨부한 이미지 참고)'}
-${why().length ? '- 따를 점: ' + why().join(' / ') : ''}`.trim();
+## Voice & Content Strategy
+- 자료에 있는 숫자와 이름으로 쓴다. 자료에 없는 사실은 [확인 필요]로 둔다.
+${why().length ? `- 레퍼런스에서 따를 점: ${why().join(' / ')}` : ''}
+
+## Do's and Don'ts
+${S.bans.map(i => `- Do: ${BANS[i].instead}. Don't: ${BANS[i].avoid}.`).join('\n') || '- (없음)'}`.replace(/\n{3,}/g, '\n\n');
 }
-function draft3() {
-  const p = picks().map(i => i + 1).sort((a, b) => a - b).join(', ');
-  const head = {
-    chat: `파일 생성 기능으로 편집 가능한 16:9 PPTX 파일을 만들어 줘. 서체는 ${fontName()}, 글자는 모두 텍스트 상자로.`,
-    slides: `Claude Slides로 발표를 만들어 줘. 16:9, 서체는 ${fontName()}.`,
-    ppt: `지금 열려 있는 템플릿의 슬라이드 마스터 레이아웃, 서체, 색을 그대로 써서 장을 추가해 줘. 아래 DESIGN.md의 색과 서체보다 템플릿이 우선이고, 배치 규칙과 '쓰지 않는 것'은 지켜 줘.`,
-    code: `HTML 슬라이드로 먼저 만들고 편집 가능한 PPTX로 내보내 줘.
-- 1920×1080 고정 캔버스, 화면 크기에는 전체 배율로만 맞춘다
+
+const TOOL_HEAD = {
+  chat: () => `파일 생성 기능으로 16:9 PPTX 파일을 만들어 줘. 파워포인트에서 글자를 고칠 수 있게, 모든 글자는 텍스트 상자로 넣어 줘. 서체: ${fontName()}.`,
+  slides: () => `Claude Slides로 발표를 만들어 줘. 16:9, 서체: ${fontName()}.`,
+  ppt: () => `지금 열려 있는 템플릿의 슬라이드 마스터 레이아웃, 서체, 색을 그대로 써서 장을 추가해 줘. 템플릿과 DESIGN.md가 다르면 색과 서체는 템플릿을 따르고, Layout과 Do's and Don'ts는 DESIGN.md를 따라 줘.`,
+  code: () => `HTML 슬라이드로 먼저 만들고, 편집 가능한 PPTX로 내보내 줘.
+- 1920×1080 고정 캔버스. 화면 크기에는 캔버스 전체 배율로만 맞춘다
 - 폰트는 프로젝트 안의 파일로 넣고, 로드가 끝난 뒤 캡처한다
-- 장마다 /#/번호로 바로 열리고, 내보낼 때는 키 입력 대신 주소로 이동한다
-- PPTX에서는 글자를 텍스트 상자로, 브라우저의 줄바꿈 위치를 그대로 옮긴다
-- 스킬이 없으면 먼저 설치를 제안한다: npx skills add anthropics/skills --skill frontend-design / npx skills add lewislulu/html-ppt-skill --skill html-ppt --agent claude-code`
-  }[S.tool];
-  return `${head}
+- 장마다 /#/번호로 바로 열리게 하고, 내보낼 때는 키 입력 대신 주소로 이동한다
+- PPTX에서는 글자를 텍스트 상자로 넣고, 브라우저의 줄바꿈 위치를 그대로 옮긴다
+- 슬라이드 스킬이 없으면 먼저 설치를 제안한다: npx skills add anthropics/skills --skill frontend-design, npx skills add lewislulu/html-ppt-skill --skill html-ppt --agent claude-code`
+};
+const sortedPicks = () => picks().slice().sort((a, b) => a - b);
 
+function draft3() {
+  const R = rows(), p = sortedPicks();
+  const perSlide = p.map(i => `- ${i + 1}장 (${FRAMES[R[i].fr].name}): ${FRAME_GUIDE[R[i].fr]}`).join('\n');
+  return `${TOOL_HEAD[S.tool]()}
+
+<context>
+내가 직접 짠 발표 흐름이 있다. 대본 없이 발표할 수 있도록 흐름과 주장 문장은 그대로 두고, 화면만 만들어 달라는 요청이다.
 ${infoText()}
+</context>
 
+<flow>
 ${flowText()}
+</flow>
 
+<design_md>
 ${designMd()}
+</design_md>
 
-[작업 방식]
-1. 위 플로우에서 ${p}번 장, 이 세 장만 먼저 만든다. 나머지는 내가 확인한 뒤에.
-2. 플로우의 순서와 주장 문장은 바꾸지 않는다. 문장이 너무 길면 줄인 안을 따로 제안한다.
-3. 첨부한 레퍼런스 이미지의 색, 여백, 글자 위계를 따른다. 레퍼런스의 내용, 로고, 사진은 가져오지 않는다.
-4. 자료에 없는 숫자나 사실은 만들지 않고 [확인 필요]로 둔다.
-5. 끝나면 각 장이 DESIGN.md의 어떤 규칙을 따랐는지, 지키지 못한 것은 무엇인지 짧게 알려 준다.`;
+<references>
+함께 첨부한 이미지가 디자인 레퍼런스다. 색, 여백, 글자 크기의 비율, 정렬을 따르고 내용, 로고, 사진은 가져오지 않는다.${links().length ? `\n출처 링크(기록용): ${links().join(', ')}` : ''}
+</references>
+
+<instructions>
+1. 먼저 레퍼런스 이미지에서 본 것을 세 줄로 적는다: 배경과 강조색, 제목과 본문의 크기 비율, 정렬과 여백. 이미지가 없으면 없다고 말하고 DESIGN.md만 따른다.
+2. flow에서 ${p.map(i => i + 1).join(', ')}번, 세 장만 만든다. 나머지는 내가 확인한 뒤에 만든다.
+3. 장마다 주인공 요소 하나를 정해 크게 두고 나머지는 작게 둔다.
+${perSlide}
+4. 제목은 flow의 주장 문장을 그대로 쓰고, 표지를 포함해 모든 제목을 왼쪽 정렬한다. 두 줄이 되면 뜻이 끊기는 곳에서 직접 줄을 나눠 마지막 줄에 한 단어만 남지 않게 한다. 세 줄이 되면 글자를 줄이지 말고 줄인 문장을 따로 제안한다.
+5. 숫자와 사실은 flow의 자료에 있는 것만 쓰고, 없는 것은 [확인 필요]로 표시한다.
+6. 아이콘, 장식 도형, 제목 밑줄, 가장자리 색 띠는 넣지 않는다. 시각 요소는 그 장의 숫자, 표, 도식이다.
+7. 다 만들면 각 장을 이미지로 그려서 직접 보고 확인한다: 글자가 넘치거나 겹치지 않는지, 제목이 본문을 덮거나 너무 붙지 않는지, 모든 글자가 왼쪽 정렬인지, 한 단어만 다음 줄로 넘어간 줄이 없는지, 강조색이 한 곳인지. 문제가 있으면 고친 뒤에 넘긴다.
+8. 마지막에 표로 알려 준다: 장 | 지킨 DESIGN.md 규칙 | 지키지 못한 것과 이유.
+</instructions>`;
 }
 function fixOne() {
   const sy = S.symptoms.map(i => `- ${SYMPTOMS[i]}`);
-  return `${S.fixNo || '?'}번 장만 고쳐 줘. 다른 장은 건드리지 마.
+  return `${S.fixNo || '?'}번 장만 고쳐 줘. 다른 장은 그대로 둬.
 
-증상
-${sy.length ? sy.join('\n') : '- (위에서 증상을 골라 주세요)'}
-${S.fixNote ? `\n원하는 모습\n- ${S.fixNote}\n` : ''}
-조건
-- DESIGN.md 규칙은 그대로 지킨다
-- 넘치는 문제는 글자 크기를 줄이지 말고 문장을 줄이거나 배치를 바꿔 해결한다
-- 고친 뒤 무엇을 바꿨는지 한 줄로 알려 준다`;
+<symptoms>
+${sy.length ? sy.join('\n') : '- (증상을 골라 주세요)'}
+</symptoms>
+${S.fixNote ? `\n<goal>\n${S.fixNote}\n</goal>\n` : ''}
+<instructions>
+- 앞에서 준 DESIGN.md 규칙을 그대로 지킨다.
+- 넘치는 문제는 글자 크기를 그대로 두고, 문장을 줄이거나 배치를 바꿔서 해결한다.
+- 줄바꿈 문제는 뜻이 끊기는 곳에서 직접 줄을 나눠 해결한다.
+- 고친 장을 이미지로 그려 증상이 사라졌는지 확인한 뒤에 넘긴다.
+- 무엇을 바꿨는지 한 줄로 알려 준다.
+</instructions>`;
 }
 function fullDeck() {
-  const p = picks().map(i => i + 1).sort((a, b) => a - b).join(', ');
+  const p = sortedPicks().map(i => i + 1).join(', ');
   return `통과한 ${p}번 장과 같은 규칙으로 나머지 장을 만들어 줘.
 
-- 플로우의 순서와 주장 문장 그대로, 프레임은 플로우에 적은 것
-- 같은 프레임이 세 장 연속되는 곳이 있으면 바꿀 안을 먼저 제안
-- 장마다 발표자 노트에 말할 내용 2~3문장 (플로우의 초 × 4글자 정도)
-- 자료에 없는 숫자나 사실은 [확인 필요]
-- 다 만든 뒤 전체를 한 번에 보고, 비슷한 모양이 줄줄이 이어지거나 강조색이 여러 곳인 장을 알려 줘`;
+<instructions>
+- flow의 순서와 주장 문장을 그대로 쓰고, 프레임은 flow에 적은 것을 따른다.
+- 같은 프레임이 세 장 연속되는 곳이 있으면 먼저 바꿀 안을 말해 준다.
+- 장마다 발표자 노트에 말할 내용을 2~3문장 넣는다. 분량은 flow의 초 × 4글자 정도.
+- 자료에 없는 숫자와 사실은 [확인 필요]로 둔다.
+- 다 만들면 전체를 축소판으로 그려서 보고, 비슷한 모양이 줄줄이 이어지거나 강조색이 두 곳 이상인 장을 알려 준다.
+</instructions>`;
 }
 function findRefs() {
   return `${S.topic || '내 발표'} 발표의 디자인 레퍼런스 후보를 찾아 줘.
-청중: ${S.audience || '(미정)'}${S.tone ? `, 원하는 느낌: ${S.tone}` : ''}
 
-- 실제 디자이너가 만든 발표나 편집 디자인에서 서로 분위기가 다른 3개
-- 각각 링크, 한 줄 설명, 이 청중에게 맞는 이유
-- 보라색 그라데이션, 카드 나열 같은 흔한 AI 스타일은 제외
-- 고르는 건 내가 할 테니 추천 순위는 매기지 마`;
+<context>
+청중: ${S.audience || '(미정)'}${S.tone ? `\n원하는 느낌: ${S.tone}` : ''}
+너는 링크의 그림을 직접 볼 수 없으니, 내가 링크를 열어 보고 고를 수 있게 설명해 주면 된다.
+</context>
+
+<instructions>
+- 실제 디자이너가 만든 발표나 편집 디자인에서 분위기가 서로 다른 3개를 고른다.
+- 각각 링크, 그 페이지에서 무엇을 보면 되는지(색, 제목 크기, 여백), 이 청중에게 맞는 이유를 한 줄씩 적는다.
+- 순위는 매기지 않는다. 고르는 건 내가 한다.
+</instructions>`;
 }
 function extractRules() {
-  return `첨부한 레퍼런스 이미지에서 발표 디자인 규칙을 뽑아 줘. 내용은 무시하고 생김새만.
+  return `첨부한 레퍼런스 이미지의 생김새를 DESIGN.md로 정리해 줘. 내용은 보지 말고 디자인만.
 
-1. 배경색, 글자색, 강조색 (hex 코드 추정)
-2. 서체 느낌 (고딕/명조, 굵기 대비)과 비슷한 무료 한글 서체 2개
-3. 제목과 본문의 크기 비율
-4. 정렬과 여백 (어느 쪽이 비었는지)
-5. 이 디자인이 하지 않는 것 3가지
-
-다섯 줄 이내로, DESIGN.md에 바로 옮길 수 있게.`;
+<instructions>
+- Google Labs DESIGN.md 형식으로 쓴다: 맨 위 YAML에 colors(primary, background, accent), typography(title, body의 fontFamily, fontSize, fontWeight), 아래에 ## Overview, ## Colors, ## Typography, ## Layout, ## Do's and Don'ts.
+- 색은 이미지에서 보이는 대로 hex로 추정하고, 서체는 비슷한 무료 한글 서체를 제안한다.
+- Do's and Don'ts에는 이 디자인이 하는 것과 하지 않는 것을 각각 세 가지씩 적는다.
+- 이미지에서 확실히 보이지 않는 값은 추정이라고 표시한다.
+</instructions>`;
 }
-const PROMPTS = {designMd, draft3, fixOne, fullDeck, findRefs, extractRules};
+function motion() {
+  return `이 유튜브 영상${S.videoRange ? `의 ${S.videoRange} 구간` : ''}에서 화면 연출만 분석해 줘. 말하는 내용은 무시하고 움직임만.
+${S.video || '(영상 링크)'}
+
+<instructions>
+- 표로 정리한다: 시점 | 화면에 있는 것 | 무엇이 어떻게 움직이는지 (들어옴, 커짐, 바뀜, 사라짐) | 대략 길이 | 다음 장면으로 넘어가는 방식
+- 1초보다 짧은 움직임은 정확하지 않을 수 있으니 '약'을 붙인다.
+- 마지막에 이 연출을 발표 슬라이드 모션으로 옮길 때의 규칙 세 줄을 적는다.
+</instructions>`;
+}
+const PROMPTS = {designMd, draft3, fixOne, fullDeck, findRefs, extractRules, motion};
 
 function renderPrompts() {
   $$('[data-prompt]').forEach(el => {
@@ -842,8 +941,10 @@ function download(name, text) {
 function kit() {
   return `# 내 발표 키트: ${S.topic || '제목 없음'}
 
+## 발표 정보
 ${infoText()}
 
+## 플로우
 ${flowText()}
 
 ---
